@@ -107,6 +107,7 @@ class MainActivity : Activity() {
             val mi = ActivityManager.MemoryInfo()
             (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
             o.put("ramTotal", mi.totalMem)
+            o.put("ramAvail", mi.availMem)
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val caps = cm.getNetworkCapabilities(cm.activeNetwork)
             o.put("net", when {
@@ -120,6 +121,31 @@ class MainActivity : Activity() {
             val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
             o.put("battery", if (level >= 0) level * 100 / scale else -1)
             return o.toString()
+        }
+
+        @JavascriptInterface
+        fun hasPkg(pkg: String): Boolean = try { packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }
+
+        @JavascriptInterface
+        fun location(): String {
+            val o = JSONObject()
+            val ok = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            o.put("perm", ok)
+            if (ok) try {
+                val lm = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+                var best: android.location.Location? = null
+                for (pr in lm.getProviders(true)) {
+                    val l = lm.getLastKnownLocation(pr) ?: continue
+                    if (best == null || l.time > best!!.time) best = l
+                }
+                if (best != null) { o.put("lat", best!!.latitude); o.put("lon", best!!.longitude) }
+            } catch (e: Exception) {}
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun requestLocation() {
+            runOnUiThread { requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7) }
         }
 
         @JavascriptInterface

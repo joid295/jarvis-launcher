@@ -65,9 +65,9 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 <div id="stage">
  <div class="lift"></div><div class="holo"></div><div class="sweep"></div>
  <div class="abs top" id="topbar"><i></i><span id="date">LUNES · 21 DICIEMBRE</span><i></i></div>
- <div class="abs sub"><b>◆</b> JARVIS LISTO · TOCA LA BARRA PARA HABLAR</div>
+ <div class="abs sub" id="status"><b>◆</b> …</div>
 
- <div class="tag l1" style="left:44px;top:360px"><span class="k">MEMORIA</span><span class="v" id="ram">8<em>GB</em></span><span class="ico" style="right:22px"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#5CC8E0" stroke-width="2.4" stroke-linecap="round"><rect x="10" y="10" width="20" height="20" rx="2"/><rect x="16" y="16" width="8" height="8"/><path d="M14 4v6M20 4v6M26 4v6M14 30v6M20 30v6M26 30v6M4 14h6M4 20h6M4 26h6M30 14h6M30 20h6M30 26h6"/></svg></span></div>
+ <div class="tag l1" style="left:44px;top:360px"><span class="k">RAM EN USO</span><span class="v" id="ram">8<em>GB</em></span><span class="ico" style="right:22px"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#5CC8E0" stroke-width="2.4" stroke-linecap="round"><rect x="10" y="10" width="20" height="20" rx="2"/><rect x="16" y="16" width="8" height="8"/><path d="M14 4v6M20 4v6M26 4v6M14 30v6M20 30v6M26 30v6M4 14h6M4 20h6M4 26h6M30 14h6M30 20h6M30 26h6"/></svg></span></div>
  <div class="lead" style="left:334px;top:412px;width:150px"></div>
  <div class="tag l1" style="right:44px;top:360px;text-align:right"><span class="k" id="netk">RED</span><span class="v" id="net">WIFI</span><span class="ico" style="left:22px"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#5CC8E0" stroke-width="3" stroke-linecap="round"><path d="M5 15a21 21 0 0 1 30 0M10 21a14 14 0 0 1 20 0M15 27a7 7 0 0 1 10 0"/><circle cx="20" cy="33" r="2" fill="#5CC8E0"/></svg></span></div>
  <div class="lead" style="right:334px;top:412px;width:150px;transform:scaleX(-1)"></div>
@@ -132,11 +132,15 @@ function hexframe(icon){const p=(r)=>[0,1,2,3,4,5].map(k=>pt(150,150,r,-90+60*k)
  return `<svg viewBox="0 0 300 300"><polygon points="${p(130)}" fill="rgba(40,130,155,.18)" stroke="#2C8CA5" stroke-width="4" style="filter:drop-shadow(0 0 5px #3AA9C4)"/><polygon points="${p(112)}" fill="none" stroke="#124A5A" stroke-width="1.6" stroke-dasharray="3 6"/><g transform="translate(95 95) scale(4.6)" fill="none" stroke="#7FDDF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>`}
 
 // ---------- estado ----------
-let weather=null;try{weather=JSON.parse(localStorage.getItem('wx')||'null')}catch(e){}
+let weather=null;try{weather=JSON.parse(localStorage.getItem('wx2')||'null')}catch(e){}
 function loadFlags(){try{return JSON.parse(localStorage.getItem('racha')||'{}')}catch(e){return{}}}
 function dkey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function wxText(c){if(c===0)return'DESPEJADO';if(c<=2)return'POCO NUBLADO';if(c===3)return'NUBLADO';if(c<=48)return'NIEBLA';if(c<=57)return'LLOVIZNA';if(c<=67)return'LLUVIA';if(c<=82)return'CHUBASCOS';return'TORMENTA'}
-function fetchWeather(){fetch('https://api.open-meteo.com/v1/forecast?latitude=-0.94&longitude=-79.22&current=temperature_2m,weather_code').then(r=>r.json()).then(j=>{weather={t:j.current.temperature_2m,c:j.current.weather_code,at:Date.now()};localStorage.setItem('wx',JSON.stringify(weather));renderWidgets()}).catch(()=>{})}
+function getLoc(){try{return JSON.parse(call('location')||'{}')}catch(e){return{}}}
+function fetchWeather(){const L=getLoc();if(L.lat==null)return;fetch('https://api.open-meteo.com/v1/forecast?latitude='+L.lat+'&longitude='+L.lon+'&current=temperature_2m,weather_code').then(r=>r.json()).then(j=>{weather={t:j.current.temperature_2m,c:j.current.weather_code,at:Date.now()};localStorage.setItem('wx2',JSON.stringify(weather));renderWidgets()}).catch(()=>{})}
+function renderStatus(){const el=document.getElementById('status');let t;
+ if(info.net==='none')t='SIN RED · JARVIS LIMITADO';else if(call('hasPkg','com.anthropic.claude')===true||call('hasPkg','com.anthropic.claude')==='true')t='CLAUDE CONECTADO · TOCA LA BARRA';else t='CLAUDE NO INSTALADO';
+ el.innerHTML='<b>◆</b> '+t}
 
 // ---------- render ----------
 function tickClock(){const d=new Date(),h=d.getHours();
@@ -145,18 +149,20 @@ function tickClock(){const d=new Date(),h=d.getHours();
  document.getElementById('greet').textContent=h<12?'BUENOS DÍAS':h<19?'BUENAS TARDES':'BUENAS NOCHES'}
 let info={};
 function renderInfo(){try{info=JSON.parse(call('info')||'{}')}catch(e){info={}}
- if(info.ramTotal)document.getElementById('ram').innerHTML=Math.round(info.ramTotal/GB)+'<em>GB</em>';
+ if(info.ramTotal&&info.ramAvail!=null)document.getElementById('ram').innerHTML=((info.ramTotal-info.ramAvail)/GB).toFixed(1)+'<em>/ '+Math.round(info.ramTotal/GB)+' GB</em>';
+ renderStatus();
  const n=info.net;document.getElementById('net').textContent=n==='wifi'?'WIFI':n==='cell'?'DATOS':n==='none'?'SIN RED':'RED';
  if(info.storageFree!=null)document.getElementById('free').innerHTML=Math.round(info.storageFree/GB)+'<em>GB</em>';
  renderWidgets()}
 function renderWidgets(){
- document.getElementById('w1').innerHTML=dial(weather?weather.t:null,weather?wxText(weather.c):'SIN DATOS')+'<div class="lbl">CLIMA</div>';
+ document.getElementById('w1').innerHTML=dial(weather?weather.t:null,weather?wxText(weather.c):(getLoc().perm?'SIN DATOS':'ACTIVAR GPS'))+'<div class="lbl">CLIMA</div>';
  const used=info.storageTotal?Math.round((1-info.storageFree/info.storageTotal)*100):0;
  document.getElementById('w2').innerHTML=blocks(10,Math.round(used/10),used+'%','OCUPADO')+'<div class="lbl">ALMAC.</div>';
  const fl=loadFlags(),flags=[],letters=[],today=new Date();let cnt=0;
  const mon=new Date(today);mon.setDate(today.getDate()-((today.getDay()+6)%7));
  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const on=!!fl[dkey(d)];flags.push(on);if(on)cnt++;letters.push('LMXJVSD'[i])}
  document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7','ESTA SEMANA')+'<div class="lbl">RACHA</div>'}
+document.getElementById('w1').addEventListener('click',()=>{if(!getLoc().perm)call('requestLocation')});
 (function(){const w=document.getElementById('w3');let tm=null,fired=false;
  w.addEventListener('pointerdown',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r)return;fired=false;
   const i=+r.dataset.i,ti=(new Date().getDay()+6)%7;
@@ -183,7 +189,7 @@ const icons={phone:'<path d="M5 4l4 1 1 4-2 2a12 12 0 0 0 5 5l2-2 4 1 1 4c-9 3-2
 const names={phone:'CALLER',tiktok:'TIKTOK',camera:'CÁMARA',notes:'NOTAS'};
 const dock=document.getElementById('dock');
 for(const k of ['phone','tiktok','camera','notes']){const d=document.createElement('div');d.className='ic';d.innerHTML='<div class="hx">'+hexframe(icons[k])+'</div>'+names[k];d.onclick=()=>{if(!call('launchDock',k)){call('toast','No encontré esa app: ábrela desde el cajón');openDrawer()}};dock.appendChild(d)}
-const wave=document.getElementById('wave');[2,4,6,3,7,5,8,4,2,6,9,5,3,7,4,8,6,2,5,7].forEach((h,i)=>{const e=document.createElement('i');e.style.animationDelay=(i*0.11)+'s';for(let k=0;k<h;k++){const u=document.createElement('u');u.style.opacity=.45+.55*(k/h);e.appendChild(u)}wave.appendChild(e)});
+const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=document.createElement('i');e.style.animation='none';const u=document.createElement('u');u.style.opacity=.35;e.appendChild(u);wave.appendChild(e)}
 document.getElementById('voice').addEventListener('click',e=>{if(e.target.closest('#chipNoche'))return;call('assistant')});
 document.getElementById('chipNoche').addEventListener('click',e=>{e.stopPropagation();call('macro','NOCHE')});
 document.getElementById('agenda').addEventListener('click',()=>{if(window.__needCal)call('requestCalendar')});
