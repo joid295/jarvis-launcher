@@ -139,8 +139,8 @@ function wxText(c){if(c===0)return'DESPEJADO';if(c<=2)return'POCO NUBLADO';if(c=
 function getLoc(){try{return JSON.parse(call('location')||'{}')}catch(e){return{}}}
 function fetchWeather(){const L=getLoc();if(L.lat==null)return;fetch('https://api.open-meteo.com/v1/forecast?latitude='+L.lat+'&longitude='+L.lon+'&current=temperature_2m,weather_code').then(r=>r.json()).then(j=>{weather={t:j.current.temperature_2m,c:j.current.weather_code,at:Date.now()};localStorage.setItem('wx2',JSON.stringify(weather));renderWidgets()}).catch(()=>{})}
 function renderStatus(){const el=document.getElementById('status');let t;
- if(info.net==='none')t='SIN RED · JARVIS LIMITADO';else if(call('hasPkg','com.anthropic.claude')===true||call('hasPkg','com.anthropic.claude')==='true')t='CLAUDE CONECTADO · TOCA LA BARRA';else t='CLAUDE NO INSTALADO';
- el.innerHTML='<b>◆</b> '+t}
+ if(info.net==='none')t='SIN RED · JARVIS LIMITADO';else if(call('hasPkg','com.anthropic.claude')===true||call('hasPkg','com.anthropic.claude')==='true')t='CLAUDE CONECTADO';else t='CLAUDE NO INSTALADO';
+ if(info.battery>=0)t+=' · BAT '+info.battery+'%'+(info.charging?' · CARGANDO':'');el.innerHTML='<b>◆</b> '+t}
 
 // ---------- render ----------
 function tickClock(){const d=new Date(),h=d.getHours();

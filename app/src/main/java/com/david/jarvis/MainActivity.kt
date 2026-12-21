@@ -72,8 +72,21 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun hideStatusBar() {
+        window.insetsController?.let {
+            it.hide(android.view.WindowInsets.Type.statusBars())
+            it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideStatusBar()
+    }
+
     override fun onResume() {
         super.onResume()
+        hideStatusBar()
         js("window.refreshAll&&refreshAll()")
         Updater.check(this)
     }
@@ -120,6 +133,8 @@ class MainActivity : Activity() {
             val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
             val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
             o.put("battery", if (level >= 0) level * 100 / scale else -1)
+            val st2 = b?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            o.put("charging", st2 == BatteryManager.BATTERY_STATUS_CHARGING || st2 == BatteryManager.BATTERY_STATUS_FULL)
             return o.toString()
         }
 
