@@ -164,6 +164,21 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun notifs(): String {
+            val o = JSONObject()
+            val en = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+            val perm = en.contains(packageName)
+            o.put("perm", perm)
+            o.put("count", if (perm) NotifService.count() else -1)
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun requestNotifs() {
+            runOnUiThread { try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (e: Exception) {} }
+        }
+
+        @JavascriptInterface
         fun nextEvent(): String {
             val o = JSONObject()
             if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {

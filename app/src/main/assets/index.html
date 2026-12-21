@@ -77,12 +77,12 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
  <div class="lead" style="right:334px;top:1082px;width:110px;transform:scaleX(-1);background:linear-gradient(90deg,#FFB020,transparent)"></div>
 
  <div class="abs" id="clock">00:00</div>
- <div class="abs greet"><span id="greet">BUENAS TARDES</span><small id="greetsub">--</small></div>
+ <div class="abs greet"><span id="greet">BUENAS TARDES</span><small id="greetsub">--</small><small id="notif" style="margin-top:6px;pointer-events:auto"></small></div>
 
  <div class="abs row">
   <div class="w" id="w1"><div class="lbl">CLIMA</div></div>
   <div class="w" id="w2"><div class="lbl">ALMAC.</div></div>
-  <div class="w" id="w3"><div class="lbl">RACHA</div></div>
+  <div class="w" id="w3"><div class="lbl" id="hl">ESTUDIO ›</div></div>
  </div>
 
  <div class="agbd"></div><div class="agin"></div>
@@ -133,7 +133,9 @@ function hexframe(icon){const p=(r)=>[0,1,2,3,4,5].map(k=>pt(150,150,r,-90+60*k)
 
 // ---------- estado ----------
 let weather=null;try{weather=JSON.parse(localStorage.getItem('wx2')||'null')}catch(e){}
-function loadFlags(){try{return JSON.parse(localStorage.getItem('racha')||'{}')}catch(e){return{}}}
+const HAB=['ESTUDIO','GIMNASIO'];function curH(){return Math.min(HAB.length-1,+(localStorage.getItem('habit')||0))}
+function hkey(){return 'racha_'+HAB[curH()]}
+function loadFlags(){try{return JSON.parse(localStorage.getItem(hkey())||'{}')}catch(e){return{}}}
 function dkey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function wxText(c){if(c===0)return'DESPEJADO';if(c<=2)return'POCO NUBLADO';if(c===3)return'NUBLADO';if(c<=48)return'NIEBLA';if(c<=57)return'LLOVIZNA';if(c<=67)return'LLUVIA';if(c<=82)return'CHUBASCOS';return'TORMENTA'}
 function getLoc(){try{return JSON.parse(call('location')||'{}')}catch(e){return{}}}
@@ -161,13 +163,14 @@ function renderWidgets(){
  const fl=loadFlags(),flags=[],letters=[],today=new Date();let cnt=0;
  const mon=new Date(today);mon.setDate(today.getDate()-((today.getDay()+6)%7));
  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const on=!!fl[dkey(d)];flags.push(on);if(on)cnt++;letters.push('LMXJVSD'[i])}
- document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7','ESTA SEMANA')+'<div class="lbl">RACHA</div>'}
+ document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7','ESTA SEMANA')+'<div class="lbl" id="hl">'+HAB[curH()]+' ›</div>'}
 document.getElementById('w1').addEventListener('click',()=>{if(!getLoc().perm)call('requestLocation')});
+document.getElementById('w3').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#hl')){localStorage.setItem('habit',(curH()+1)%HAB.length);renderWidgets()}});
 (function(){const w=document.getElementById('w3');let tm=null,fired=false;
  w.addEventListener('pointerdown',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r)return;fired=false;
   const i=+r.dataset.i,ti=(new Date().getDay()+6)%7;
   if(i!==ti){tm=null;return}
-  tm=setTimeout(()=>{fired=true;const fl=loadFlags(),k=dkey(new Date());if(fl[k])delete fl[k];else fl[k]=1;localStorage.setItem('racha',JSON.stringify(fl));if(navigator.vibrate)navigator.vibrate(40);renderWidgets()},900)});
+  tm=setTimeout(()=>{fired=true;const fl=loadFlags(),k=dkey(new Date());if(fl[k])delete fl[k];else fl[k]=1;localStorage.setItem(hkey(),JSON.stringify(fl));if(navigator.vibrate)navigator.vibrate(40);renderWidgets()},900)});
  ['pointerup','pointercancel','pointerleave'].forEach(t=>w.addEventListener(t,()=>{clearTimeout(tm)}));
  w.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r||fired)return;const i=+r.dataset.i,ti=(new Date().getDay()+6)%7;
   try{Jarvis.toast(i===ti?'Mantén pulsado para marcar HOY (solo si lo cumpliste)':'Solo se marca el día de hoy')}catch(_){}})})();
@@ -181,7 +184,12 @@ function renderAgenda(){let o;try{o=JSON.parse(call('nextEvent')||'{}')}catch(e)
  n.textContent=o.event.title.toUpperCase();
  s.textContent=dd===0?'HOY':dd===1?'MAÑANA':DIAS[b.getDay()]+' '+b.getDate();
  ek.textContent='EVENTO EN';ev.innerHTML=dd===0?'HOY':dd+'<em>'+(dd===1?'DÍA':'DÍAS')+'</em>'}
-function refreshAll(){tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
+function renderNotifs(){let o={};try{o=JSON.parse(call('notifs')||'{}')}catch(e){}const el=document.getElementById('notif');
+ if(!o.perm){el.textContent='TOCA AQUÍ · ACTIVAR AVISOS';el.style.color='#C9A55A';window.__needNotif=true}
+ else{window.__needNotif=false;el.style.color=o.count>0?'#FFC04D':'#5FB2C6';el.textContent=o.count<0?'AVISOS CONECTANDO…':o.count===0?'SIN AVISOS PENDIENTES':o.count+(o.count==1?' AVISO PENDIENTE':' AVISOS PENDIENTES')}}
+document.getElementById('notif').addEventListener('click',()=>{if(window.__needNotif)call('requestNotifs')});
+setInterval(()=>{if(!document.hidden)renderNotifs()},15000);
+function refreshAll(){renderNotifs();tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
 window.refreshAll=refreshAll;
 
 // ---------- dock y barra ----------

@@ -1,0 +1,22 @@
+package com.david.jarvis
+
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+
+/** Solo CUENTA avisos pendientes. Nunca lee ni guarda título ni texto. */
+class NotifService : NotificationListenerService() {
+    companion object {
+        @Volatile var inst: NotifService? = null
+        fun count(): Int {
+            val s = inst ?: return -1
+            return try {
+                s.activeNotifications.count { n: StatusBarNotification ->
+                    !n.isOngoing && n.packageName != s.packageName &&
+                        (n.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0
+                }
+            } catch (e: Exception) { -1 }
+        }
+    }
+    override fun onListenerConnected() { inst = this }
+    override fun onListenerDisconnected() { inst = null }
+}
