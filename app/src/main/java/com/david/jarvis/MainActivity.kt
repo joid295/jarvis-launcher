@@ -1,0 +1,240 @@
+package com.david.jarvis
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
+import android.provider.CalendarContract
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.Base64
+import android.view.View
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.Calendar
+
+class MainActivity : Activity() {
+
+    private lateinit var web: WebView
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setDecorFitsSystemWindows(false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility and
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+
+        web = WebView(this)
+        web.setBackgroundColor(Color.parseColor("#03080C"))
+        web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.isVerticalScrollBarEnabled = false
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = true
+            mediaPlaybackRequiresUserGesture = false
+        }
+        web.webChromeClient = WebChromeClient()
+        web.webViewClient = WebViewClient()
+        web.addJavascriptInterface(Bridge(), "Jarvis")
+        setContentView(web)
+        web.loadUrl("file:///android_asset/index.html")
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        // Al pulsar Inicio: cerrar el cajón y volver arriba.
+        if (intent?.categories?.contains(Intent.CATEGORY_HOME) == true) {
+            js("window.onHome&&onHome()")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        js("window.refreshAll&&refreshAll()")
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Un launcher no se cierra con Atrás; solo cierra su cajón.
+        js("window.onBack&&onBack()")
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        js("window.refreshAll&&refreshAll()")
+    }
+
+    private fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
+
+    inner class Bridge {
+
+        @JavascriptInterface
+        fun info(): String {
+            val o = JSONObject()
+            val st = StatFs(Environment.getDataDirectory().path)
+            o.put("storageTotal", st.blockCountLong * st.blockSizeLong)
+            o.put("storageFree", st.availableBytes)
+            val mi = ActivityManager.MemoryInfo()
+            (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
+            o.put("ramTotal", mi.totalMem)
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            o.put("net", when {
+                caps == null -> "none"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
+                else -> "other"
+            })
+            val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            o.put("battery", if (level >= 0) level * 100 / scale else -1)
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun nextEvent(): String {
+            val o = JSONObject()
+            if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+                o.put("perm", false); return o.toString()
+            }
+            o.put("perm", true)
+            try {
+                val now = System.currentTimeMillis()
+                val endRange = now + 14L * 24 * 3600 * 1000
+                val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+                    android.content.ContentUris.appendId(it, now)
+                    android.content.ContentUris.appendId(it, endRange)
+                }.build()
+                val cur = contentResolver.query(
+                    uri,
+                    arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY),
+                    null, null, CalendarContract.Instances.BEGIN + " ASC"
+                )
+                val endOfToday = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
+                }.timeInMillis
+                var today = 0
+                var first: JSONObject? = null
+                cur?.use {
+                    while (it.moveToNext()) {
+                        val begin = it.getLong(1); val end = it.getLong(2)
+                        if (end < now) continue
+                        if (begin <= endOfToday) today++
+                        if (first == null) {
+                            first = JSONObject().put("title", it.getString(0) ?: "").put("begin", begin).put("allDay", it.getInt(3) == 1)
+                        }
+                    }
+                }
+                o.put("today", today)
+                if (first != null) o.put("event", first)
+            } catch (e: Exception) { o.put("error", e.message ?: "error") }
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun requestCalendar() {
+            runOnUiThread { requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), 1) }
+        }
+
+        @JavascriptInterface
+        fun apps(): String {
+            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val arr = JSONArray()
+            packageManager.queryIntentActivities(i, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .map { Pair(it.loadLabel(packageManager).toString(), it.activityInfo.packageName) }
+                .sortedBy { it.first.lowercase() }
+                .forEach { arr.put(JSONObject().put("name", it.first).put("pkg", it.second)) }
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        fun icon(pkg: String): String {
+            return try {
+                val d = packageManager.getApplicationIcon(pkg)
+                val s = 96
+                val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                d.setBounds(0, 0, s, s); d.draw(c)
+                val out = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            } catch (e: Exception) { "" }
+        }
+
+        @JavascriptInterface
+        fun launch(pkg: String): Boolean {
+            val it = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(it); return true
+        }
+
+        @JavascriptInterface
+        fun launchDock(id: String): Boolean {
+            val candidates = when (id) {
+                "phone" -> listOf("com.truecaller")
+                "tiktok" -> listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
+                "notes" -> listOf("com.hihonor.notepad", "com.hihonor.notes", "com.example.android.notepad", "com.google.android.keep")
+                else -> emptyList()
+            }
+            for (p in candidates) if (launch(p)) return true
+            if (id == "camera") {
+                return try {
+                    startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+                } catch (e: Exception) { false }
+            }
+            return false
+        }
+
+        @JavascriptInterface
+        fun assistant() {
+            try {
+                startActivity(Intent(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                if (!launch("com.anthropic.claude")) toast("No encuentro el asistente")
+            }
+        }
+
+        @JavascriptInterface
+        fun macro(name: String) {
+            // Avisa a MacroDroid: en la macro, disparador "Intent recibido" con la acción com.david.jarvis.<NOMBRE>
+            val action = "com.david.jarvis." + name.uppercase()
+            sendBroadcast(Intent(action))
+            toast("Ejecutando " + name.lowercase())
+        }
+
+        @JavascriptInterface
+        fun homeSettings() {
+            try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (e: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+
+        @JavascriptInterface
+        fun toast(msg: String) { runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() } }
+    }
+}

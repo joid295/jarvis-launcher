@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+@font-face{font-family:Q;font-weight:400;src:url(fonts/Quantico-Regular.ttf)}
+@font-face{font-family:Q;font-weight:700;src:url(fonts/Quantico-Bold.ttf)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:Q,sans-serif;color:#D8F3F8}
+#stage{position:absolute;left:0;top:0;width:1080px;transform-origin:0 0;background:#03080c url(fondo.png) 0 0/1080px 2400px no-repeat;overflow:hidden}
+.lift{position:absolute;inset:0;pointer-events:none;background:radial-gradient(900px 700px at 50% 2350px,rgba(40,140,165,.30),transparent 70%),radial-gradient(700px 500px at 0% 0%,rgba(40,140,165,.20),transparent 70%),radial-gradient(700px 500px at 100% 0%,rgba(40,140,165,.20),transparent 70%),radial-gradient(800px 520px at 50% 1500px,rgba(30,110,130,.14),transparent 70%)}
+.abs{position:absolute}
+.top{left:60px;right:60px;top:130px;display:flex;align-items:center;gap:26px}
+.top i{flex:1;height:2px;background:linear-gradient(90deg,transparent,#2C8CA5)}.top i:last-child{background:linear-gradient(270deg,transparent,#2C8CA5)}
+.top span{font-size:34px;letter-spacing:.3em;padding-left:.3em;color:#8FD3E3;font-weight:700;white-space:nowrap}
+.sub{left:0;right:0;top:190px;text-align:center;font-size:24px;letter-spacing:.25em;padding-left:.25em;color:#5FB2C6;white-space:nowrap}.sub b{color:#FFB020;font-weight:400}
+#clock{left:0;right:0;top:700px;text-align:center;font-size:166px;font-weight:700;letter-spacing:.03em;padding-left:.03em;line-height:1;background:linear-gradient(180deg,#fffdf2 15%,#ffe2a0 60%,#ffc45a 100%);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(255,160,30,.85)) drop-shadow(0 4px 4px rgba(0,0,0,.9))}
+.greet{left:0;right:0;top:1170px;text-align:center;font-size:50px;letter-spacing:.2em;padding-left:.2em;font-weight:700;color:#E8FAFF;text-shadow:0 0 16px rgba(58,169,196,.7),0 2px 4px #000}
+.greet small{display:block;font-size:23px;letter-spacing:.35em;padding-left:.35em;color:#5FB2C6;font-weight:400;margin-top:8px}
+.tag{position:absolute;width:290px;height:104px;padding:8px 24px 0;display:flex;flex-direction:column;justify-content:center}
+.tag .k{font-size:20px;letter-spacing:.2em;color:#5FB2C6;line-height:1.2}
+.tag .v{font-size:46px;font-weight:700;color:#E8FAFF;letter-spacing:.03em;line-height:1.1;white-space:nowrap}.tag .v em{font-style:normal;font-size:24px;color:#8FD3E3;margin-left:6px;font-weight:400}
+.tag .ico{position:absolute;top:50%;transform:translateY(-50%)}
+.l1{clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,24px 100%,0 calc(100% - 24px));background:linear-gradient(135deg,rgba(40,130,155,.22),rgba(5,20,28,.72));border:2px solid #2C8CA5}
+.l2{background:linear-gradient(135deg,rgba(255,176,32,.18),rgba(20,12,4,.75));border:2px solid #C98A1A;clip-path:polygon(24px 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%,0 24px)}
+.lead{position:absolute;height:2px;background:linear-gradient(90deg,#3AA9C4,transparent);opacity:.8}
+.row{left:46px;right:46px;top:1350px;display:flex;justify-content:space-between}
+.w{width:300px;height:318px;position:relative;display:flex;align-items:center;justify-content:center;padding-bottom:30px}
+.w .lbl{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:27px;letter-spacing:.28em;padding-left:.28em;color:#A7E3F0;font-weight:700}
+.agbd{position:absolute;left:50px;right:50px;top:1710px;height:116px;clip-path:polygon(36px 0,100% 0,calc(100% - 36px) 100%,0 100%);background:#C98A1A}
+.agin{position:absolute;left:53px;right:53px;top:1713px;height:110px;clip-path:polygon(35px 0,100% 0,calc(100% - 35px) 100%,0 100%);background:#150e05}
+.agenda{position:absolute;left:53px;right:53px;top:1713px;height:110px;display:flex;align-items:center;padding:0 80px;gap:30px;background:linear-gradient(135deg,rgba(255,176,32,.20),rgba(20,12,4,.78));clip-path:polygon(35px 0,100% 0,calc(100% - 35px) 100%,0 100%)}
+.agenda b{color:#FFC04D;font-size:54px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+.agenda .t{font-size:34px;letter-spacing:.08em;font-weight:700;color:#F2FCFF;line-height:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:560px}.agenda .t small{display:block;font-size:21px;letter-spacing:.2em;color:#C9A55A;font-weight:400;margin-top:8px}
+.voice{position:absolute;left:60px;right:60px;top:1856px;height:104px;display:flex;align-items:center;gap:26px;padding:0 30px 0 40px}
+.voice .n{font-size:38px;letter-spacing:.3em;color:#8FD3E3;font-weight:700}
+.dot{width:16px;height:16px;transform:rotate(45deg);background:#FFB020;box-shadow:0 0 14px #FFB020;flex:none}
+.wave{flex:1;display:flex;align-items:center;justify-content:space-between;height:70px;overflow:hidden}
+.wave i{display:flex;flex-direction:column;gap:3px;justify-content:center;animation:pulse 2.4s ease-in-out infinite}.wave i u{display:block;width:8px;height:6px;background:#5CC8E0;text-decoration:none}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.chip{flex:none;height:62px;padding:0 22px;display:flex;align-items:center;gap:10px;font-size:26px;letter-spacing:.2em;font-weight:700;color:#FFD27A;border:2px solid #C98A1A;background:rgba(255,176,32,.14);clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+.chip:active{background:rgba(255,176,32,.4)}
+.dock{position:absolute;left:84px;right:84px;bottom:180px;display:flex;justify-content:space-between}
+.ic{width:176px;text-align:center;font-size:25px;letter-spacing:.2em;padding-left:.2em;color:#A7E3F0;font-weight:700}.ic .hx{width:160px;height:160px;margin:0 auto 4px}.ic svg{width:160px;height:160px;display:block}
+.ic:active .hx{opacity:.6}
+/* cajón */
+#drawer{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(3,8,12,.97);transform:translateY(100%);transition:transform .22s ease-out;z-index:10;display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top,0px) + 28px)}
+#drawer.open{transform:translateY(0)}
+#dhead{display:flex;gap:14px;padding:0 16px 12px;align-items:center}
+#q{flex:1;height:46px;background:rgba(40,130,155,.16);border:1.5px solid #2C8CA5;color:#E8FAFF;font:400 17px Q;letter-spacing:.08em;padding:0 14px;outline:none;user-select:text;-webkit-user-select:text}
+#q::placeholder{color:#5FB2C6}
+#dx{width:46px;height:46px;border:1.5px solid #2C8CA5;color:#8FD3E3;font:700 22px Q;display:flex;align-items:center;justify-content:center}
+#grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:18px 4px;padding:10px 10px 90px;align-content:start}
+.app{text-align:center;font-size:12px;letter-spacing:.06em;color:#CFEFF5;padding:4px 2px}.app img{width:52px;height:52px;display:block;margin:0 auto 6px;border-radius:12px;background:rgba(40,130,155,.12)}
+.app span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app:active{opacity:.5}
+</style></head><body>
+<div id="stage">
+ <div class="lift"></div>
+ <div class="abs top" id="topbar"><i></i><span id="date">LUNES · 21 DICIEMBRE</span><i></i></div>
+ <div class="abs sub"><b>◆</b> JARVIS LISTO · TOCA LA BARRA PARA HABLAR</div>
+
+ <div class="tag l1" style="left:44px;top:360px"><span class="k">MEMORIA</span><span class="v" id="ram">8<em>GB</em></span><span class="ico" style="right:22px"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#5CC8E0" stroke-width="2.4" stroke-linecap="round"><rect x="10" y="10" width="20" height="20" rx="2"/><rect x="16" y="16" width="8" height="8"/><path d="M14 4v6M20 4v6M26 4v6M14 30v6M20 30v6M26 30v6M4 14h6M4 20h6M4 26h6M30 14h6M30 20h6M30 26h6"/></svg></span></div>
+ <div class="lead" style="left:334px;top:412px;width:150px"></div>
+ <div class="tag l1" style="right:44px;top:360px;text-align:right"><span class="k" id="netk">RED</span><span class="v" id="net">WIFI</span><span class="ico" style="left:22px"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#5CC8E0" stroke-width="3" stroke-linecap="round"><path d="M5 15a21 21 0 0 1 30 0M10 21a14 14 0 0 1 20 0M15 27a7 7 0 0 1 10 0"/><circle cx="20" cy="33" r="2" fill="#5CC8E0"/></svg></span></div>
+ <div class="lead" style="right:334px;top:412px;width:150px;transform:scaleX(-1)"></div>
+ <div class="tag l1" style="left:44px;top:1030px"><span class="k">LIBRE</span><span class="v" id="free">--<em>GB</em></span><span class="ico" style="right:22px"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#5CC8E0" stroke-width="2.4" stroke-linecap="round"><ellipse cx="20" cy="10" rx="13" ry="5"/><path d="M7 10v10c0 3 6 5 13 5s13-2 13-5V10M7 20v10c0 3 6 5 13 5s13-2 13-5V20"/></svg></span></div>
+ <div class="lead" style="left:334px;top:1082px;width:110px"></div>
+ <div class="tag l2" id="evtag" style="right:44px;top:1030px;text-align:right"><span class="k" style="color:#C9A55A" id="evk">PRÓX. EVENTO</span><span class="v" id="evv">--</span><span class="ico" style="left:22px"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#FFB020" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="30" height="27" rx="2"/><path d="M5 16h30M12 4v7M28 4v7"/><path d="M20 21l5 5-5 5-5-5z" fill="#FFB020"/></svg></span></div>
+ <div class="lead" style="right:334px;top:1082px;width:110px;transform:scaleX(-1);background:linear-gradient(90deg,#FFB020,transparent)"></div>
+
+ <div class="abs" id="clock">00:00</div>
+ <div class="abs greet"><span id="greet">BUENAS TARDES</span><small id="greetsub">--</small></div>
+
+ <div class="abs row">
+  <div class="w" id="w1"><div class="lbl">CLIMA</div></div>
+  <div class="w" id="w2"><div class="lbl">ALMAC.</div></div>
+  <div class="w" id="w3"><div class="lbl">RACHA</div></div>
+ </div>
+
+ <div class="agbd"></div><div class="agin"></div>
+ <div class="agenda" id="agenda"><b id="agt">--:--</b><div class="t"><span id="agn">CARGANDO</span><small id="ags"></small></div></div>
+ <div class="l1 voice" id="voice"><div class="dot"></div><div class="n">JARVIS</div><div class="wave" id="wave"></div><div class="chip" id="chipNoche"><i style="display:inline-block;width:22px;height:22px;border-radius:50%;border:3px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%);vertical-align:-3px;margin-right:12px"></i>NOCHE</div></div>
+
+ <div class="dock" id="dock"></div>
+</div>
+
+<div id="drawer">
+ <div id="dhead"><input id="q" placeholder="BUSCAR APP" autocomplete="off"><div id="dx">✕</div></div>
+ <div id="grid"></div>
+</div>
+
+<script>
+// ---------- utilidades ----------
+const T='#5CC8E0',D='#124A5A',L='#2C8CA5',A='#FFB020',W='#F2FCFF';
+const stage=document.getElementById('stage');
+function fit(){const s=innerWidth/1080;stage.style.transform='scale('+s+')';stage.style.height=(innerHeight/s)+'px'}
+addEventListener('resize',fit);fit();
+const GB=1024*1024*1024;
+const mock={info:()=>JSON.stringify({storageTotal:512*GB*0.93,storageFree:422*GB,ramTotal:7.6*GB,net:'wifi',battery:60}),
+ nextEvent:()=>JSON.stringify({perm:true,today:1,event:{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false}}),
+ apps:()=>JSON.stringify(['Calculadora','Calendario','Cámara','Chrome','Claude','Contactos','Galería','Mensajes','Reloj','Teléfono','TikTok','WhatsApp','YouTube Music'].map(n=>({name:n,pkg:'x.'+n}))),
+ icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{}};
+const B=window.Jarvis||mock;
+function call(n,...a){try{return B[n](...a)}catch(e){return null}}
+function pt(cx,cy,r,deg){const a=deg*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]}
+const DIAS=['DOMINGO','LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO'];
+const MESES=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+const pad=n=>String(n).padStart(2,'0');
+
+// ---------- widgets SVG ----------
+function dial(v,sub){const cx=150,cy=222,r=98,f=Math.max(0,Math.min(1,v/50));let ticks='';
+ for(let i=0;i<=20;i++){const d=180+i*9,[x1,y1]=pt(cx,cy,r+13,d),[x2,y2]=pt(cx,cy,r+(i%5==0?26:20),d);ticks+=`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${L}" stroke-width="${i%5==0?3:1.6}"/>`}
+ const [mx,my]=pt(cx,cy,r,180+f*180),arc=`M${cx-r} ${cy} A${r} ${r} 0 0 1 ${cx+r} ${cy}`;
+ return `<svg viewBox="0 0 300 300" width="300" height="300"><path d="${arc}" fill="none" stroke="${D}" stroke-width="12"/><path d="${arc}" fill="none" stroke="${T}" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="${(f*100).toFixed(1)} 100" style="filter:drop-shadow(0 0 4px ${T})"/>${ticks}<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="11" fill="#06151c" stroke="${A}" stroke-width="4" style="filter:drop-shadow(0 0 5px ${A})"/><text x="150" y="100" text-anchor="middle" font-family="Q" font-weight="700" font-size="64" fill="${W}">${v===null?'--':Math.round(v)+'°'}</text><g transform="translate(40 246)" stroke="${A}" stroke-width="2.4" stroke-linecap="round" fill="none"><circle r="6"/>${[0,45,90,135,180,225,270,315].map(a=>{const[p,q]=pt(0,0,10,a),[s,t]=pt(0,0,14,a);return`<line x1="${p.toFixed(1)}" y1="${q.toFixed(1)}" x2="${s.toFixed(1)}" y2="${t.toFixed(1)}"/>`}).join('')}</g><text x="168" y="262" text-anchor="middle" font-family="Q" font-size="${sub.length>9?18:21}" letter-spacing="3" fill="#8FD3E3">${sub}</text></svg>`}
+function blocks(n,lit,main,sub){const step=300/n;let c='';for(let i=0;i<n;i++){const x=i*step+2,w=step-6,on=i<lit;c+=`<polygon points="${x+9},116 ${x+w+3},116 ${x+w-6},184 ${x},184" fill="${on?T:'#0F3B48'}" ${on?`style="filter:drop-shadow(0 0 4px ${T})"`:''}/>`}
+ return `<svg viewBox="0 0 300 300" width="300" height="300"><text x="150" y="95" text-anchor="middle" font-family="Q" font-weight="700" font-size="72" fill="${W}">${main}</text>${c}<line x1="0" y1="198" x2="300" y2="198" stroke="${L}" stroke-width="1.5" stroke-dasharray="2 5"/><text x="150" y="238" text-anchor="middle" font-family="Q" font-size="21" letter-spacing="4" fill="#8FD3E3">${sub}</text></svg>`}
+function hexrow(flags,letters,main,sub){const n=7,r=19,step=300/n;let c='',d='';
+ for(let i=0;i<n;i++){const cx=step*i+step/2,cy=160,pts=[0,1,2,3,4,5].map(k=>pt(cx,cy,r,-90+60*k).map(v=>v.toFixed(1)).join(',')).join(' ');
+  c+=flags[i]?`<polygon points="${pts}" fill="${A}" stroke="#FFD27A" stroke-width="2" style="filter:drop-shadow(0 0 6px ${A})"/>`:`<polygon points="${pts}" fill="none" stroke="${L}" stroke-width="2"/>`;
+  c+=`<rect class="hexc" data-i="${i}" x="${cx-step/2}" y="120" width="${step}" height="90" fill="transparent"/>`;
+  d+=`<text x="${cx.toFixed(1)}" y="218" text-anchor="middle" font-family="Q" font-size="19" fill="${flags[i]?'#FFD27A':'#5FB2C6'}">${letters[i]}</text>`}
+ return `<svg viewBox="0 0 300 300" width="300" height="300"><text x="150" y="100" text-anchor="middle" font-family="Q" font-weight="700" font-size="64" fill="${W}">${main}</text>${c}${d}<text x="150" y="262" text-anchor="middle" font-family="Q" font-size="21" letter-spacing="3" fill="#E3C27A">${sub}</text></svg>`}
+function hexframe(icon){const p=(r)=>[0,1,2,3,4,5].map(k=>pt(150,150,r,-90+60*k).map(v=>v.toFixed(1)).join(',')).join(' ');
+ return `<svg viewBox="0 0 300 300"><polygon points="${p(130)}" fill="rgba(40,130,155,.18)" stroke="#2C8CA5" stroke-width="4" style="filter:drop-shadow(0 0 5px #3AA9C4)"/><polygon points="${p(112)}" fill="none" stroke="#124A5A" stroke-width="1.6" stroke-dasharray="3 6"/><g transform="translate(95 95) scale(4.6)" fill="none" stroke="#7FDDF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>`}
+
+// ---------- estado ----------
+let weather=null;try{weather=JSON.parse(localStorage.getItem('wx')||'null')}catch(e){}
+function loadFlags(){try{return JSON.parse(localStorage.getItem('racha')||'{}')}catch(e){return{}}}
+function dkey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function wxText(c){if(c===0)return'DESPEJADO';if(c<=2)return'POCO NUBLADO';if(c===3)return'NUBLADO';if(c<=48)return'NIEBLA';if(c<=57)return'LLOVIZNA';if(c<=67)return'LLUVIA';if(c<=82)return'CHUBASCOS';return'TORMENTA'}
+function fetchWeather(){fetch('https://api.open-meteo.com/v1/forecast?latitude=-0.94&longitude=-79.22&current=temperature_2m,weather_code').then(r=>r.json()).then(j=>{weather={t:j.current.temperature_2m,c:j.current.weather_code,at:Date.now()};localStorage.setItem('wx',JSON.stringify(weather));renderWidgets()}).catch(()=>{})}
+
+// ---------- render ----------
+function tickClock(){const d=new Date(),h=d.getHours();
+ document.getElementById('clock').textContent=pad(h)+':'+pad(d.getMinutes());
+ document.getElementById('date').textContent=DIAS[d.getDay()]+' · '+d.getDate()+' '+MESES[d.getMonth()];
+ document.getElementById('greet').textContent=h<12?'BUENOS DÍAS':h<19?'BUENAS TARDES':'BUENAS NOCHES'}
+let info={};
+function renderInfo(){try{info=JSON.parse(call('info')||'{}')}catch(e){info={}}
+ if(info.ramTotal)document.getElementById('ram').innerHTML=Math.round(info.ramTotal/GB)+'<em>GB</em>';
+ const n=info.net;document.getElementById('net').textContent=n==='wifi'?'WIFI':n==='cell'?'DATOS':n==='none'?'SIN RED':'RED';
+ if(info.storageFree!=null)document.getElementById('free').innerHTML=Math.round(info.storageFree/GB)+'<em>GB</em>';
+ renderWidgets()}
+function renderWidgets(){
+ document.getElementById('w1').innerHTML=dial(weather?weather.t:null,weather?wxText(weather.c):'SIN DATOS')+'<div class="lbl">CLIMA</div>';
+ const used=info.storageTotal?Math.round((1-info.storageFree/info.storageTotal)*100):0;
+ document.getElementById('w2').innerHTML=blocks(10,Math.round(used/10),used+'%','OCUPADO')+'<div class="lbl">ALMAC.</div>';
+ const fl=loadFlags(),flags=[],letters=[],today=new Date();let cnt=0;
+ for(let i=6;i>=0;i--){const d=new Date(today);d.setDate(today.getDate()-i);const on=!!fl[dkey(d)];flags.push(on);if(on)cnt++;letters.push('DLMXJVS'[d.getDay()])}
+ document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7','ÚLTIMOS 7 DÍAS')+'<div class="lbl">RACHA</div>'}
+document.getElementById('w3').addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r)return;const i=+r.dataset.i,d=new Date();d.setDate(d.getDate()-(6-i));const fl=loadFlags(),k=dkey(d);if(fl[k])delete fl[k];else fl[k]=1;localStorage.setItem('racha',JSON.stringify(fl));renderWidgets()});
+function renderAgenda(){let o;try{o=JSON.parse(call('nextEvent')||'{}')}catch(e){o={}}
+ const t=document.getElementById('agt'),n=document.getElementById('agn'),s=document.getElementById('ags'),gs=document.getElementById('greetsub'),ek=document.getElementById('evk'),ev=document.getElementById('evv');
+ if(!o.perm){t.textContent='+';n.textContent='ACTIVAR CALENDARIO';s.textContent='TOCA PARA DAR PERMISO';gs.textContent='CALENDARIO SIN CONECTAR';ev.innerHTML='--';ek.textContent='PRÓX. EVENTO';window.__needCal=true;return}
+ window.__needCal=false;gs.textContent=o.today?(o.today+(o.today==1?' EVENTO HOY':' EVENTOS HOY')):'SIN EVENTOS HOY';
+ if(!o.event){t.textContent='--:--';n.textContent='SIN EVENTOS PRÓXIMOS';s.textContent='ÚLTIMOS 14 DÍAS LIBRES';ev.innerHTML='0<em>PRÓX.</em>';return}
+ const b=new Date(o.event.begin),now=new Date(),d0=new Date(now.getFullYear(),now.getMonth(),now.getDate()),d1=new Date(b.getFullYear(),b.getMonth(),b.getDate()),dd=Math.round((d1-d0)/864e5);
+ t.textContent=o.event.allDay?'TODO EL DÍA':pad(b.getHours())+':'+pad(b.getMinutes());
+ n.textContent=o.event.title.toUpperCase();
+ s.textContent=dd===0?'HOY':dd===1?'MAÑANA':DIAS[b.getDay()]+' '+b.getDate();
+ ek.textContent='EVENTO EN';ev.innerHTML=dd===0?'HOY':dd+'<em>'+(dd===1?'DÍA':'DÍAS')+'</em>'}
+function refreshAll(){tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
+window.refreshAll=refreshAll;
+
+// ---------- dock y barra ----------
+const icons={phone:'<path d="M5 4l4 1 1 4-2 2a12 12 0 0 0 5 5l2-2 4 1 1 4c-9 3-20-8-15-15z"/>',tiktok:'<path d="M14 4v10a4 4 0 1 1-4-4M14 4c1 3 3 4 5 4"/>',camera:'<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/>',notes:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>'};
+const names={phone:'CALLER',tiktok:'TIKTOK',camera:'CÁMARA',notes:'NOTAS'};
+const dock=document.getElementById('dock');
+for(const k of ['phone','tiktok','camera','notes']){const d=document.createElement('div');d.className='ic';d.innerHTML='<div class="hx">'+hexframe(icons[k])+'</div>'+names[k];d.onclick=()=>{if(!call('launchDock',k)){call('toast','No encontré esa app: ábrela desde el cajón');openDrawer()}};dock.appendChild(d)}
+const wave=document.getElementById('wave');[2,4,6,3,7,5,8,4,2,6,9,5,3,7,4,8,6,2,5,7].forEach((h,i)=>{const e=document.createElement('i');e.style.animationDelay=(i*0.11)+'s';for(let k=0;k<h;k++){const u=document.createElement('u');u.style.opacity=.45+.55*(k/h);e.appendChild(u)}wave.appendChild(e)});
+document.getElementById('voice').addEventListener('click',e=>{if(e.target.closest('#chipNoche'))return;call('assistant')});
+document.getElementById('chipNoche').addEventListener('click',e=>{e.stopPropagation();call('macro','NOCHE')});
+document.getElementById('agenda').addEventListener('click',()=>{if(window.__needCal)call('requestCalendar')});
+// mantener pulsada la fecha: ajustes para cambiar de launcher (salida de emergencia)
+(function(){let tm;const el=document.getElementById('topbar');el.addEventListener('touchstart',()=>{tm=setTimeout(()=>call('homeSettings'),900)});['touchend','touchmove','touchcancel'].forEach(ev=>el.addEventListener(ev,()=>clearTimeout(tm)))})();
+
+// ---------- cajón de apps ----------
+const drawer=document.getElementById('drawer'),grid=document.getElementById('grid'),q=document.getElementById('q');
+let appsList=null;const iconCache={};
+function buildGrid(filter){grid.innerHTML='';const f=(filter||'').toLowerCase();
+ (appsList||[]).filter(a=>!f||a.name.toLowerCase().includes(f)).forEach(a=>{const d=document.createElement('div');d.className='app';d.dataset.pkg=a.pkg;d.innerHTML='<img alt=""><span></span>';d.querySelector('span').textContent=a.name;d.onclick=()=>{call('launch',a.pkg);closeDrawer()};grid.appendChild(d)});
+ loadIcons()}
+function loadIcons(){const imgs=[...grid.querySelectorAll('.app')];let i=0;(function next(){const end=Math.min(i+6,imgs.length);for(;i<end;i++){const el=imgs[i],p=el.dataset.pkg;if(!iconCache[p])iconCache[p]=call('icon',p)||'';el.querySelector('img').src=iconCache[p]}if(i<imgs.length)setTimeout(next,0)})()}
+function openDrawer(){if(!appsList){try{appsList=JSON.parse(call('apps')||'[]')}catch(e){appsList=[]}}q.value='';buildGrid('');drawer.classList.add('open')}
+function closeDrawer(){drawer.classList.remove('open');q.blur();grid.scrollTop=0}
+q.addEventListener('input',()=>buildGrid(q.value));
+document.getElementById('dx').onclick=closeDrawer;
+window.onBack=()=>{if(drawer.classList.contains('open'))closeDrawer()};
+window.onHome=()=>{closeDrawer();appsList=null};
+// deslizar hacia arriba para abrir el cajón; hacia abajo desde arriba del cajón para cerrarlo
+(function(){let y0=null,x0=null;stage.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;x0=e.touches[0].clientX},{passive:true});stage.addEventListener('touchend',e=>{if(y0===null)return;const dy=e.changedTouches[0].clientY-y0,dx=e.changedTouches[0].clientX-x0;y0=null;if(dy<-90&&Math.abs(dx)<Math.abs(dy))openDrawer()},{passive:true});
+ let gy=null;grid.addEventListener('touchstart',e=>{gy=e.touches[0].clientY},{passive:true});grid.addEventListener('touchend',e=>{if(gy!==null&&grid.scrollTop<=0&&e.changedTouches[0].clientY-gy>140)closeDrawer();gy=null},{passive:true})})();
+
+refreshAll();setInterval(tickClock,5000);setInterval(refreshAll,60000);
+</script></body></html>
