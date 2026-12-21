@@ -154,9 +154,17 @@ function renderWidgets(){
  const used=info.storageTotal?Math.round((1-info.storageFree/info.storageTotal)*100):0;
  document.getElementById('w2').innerHTML=blocks(10,Math.round(used/10),used+'%','OCUPADO')+'<div class="lbl">ALMAC.</div>';
  const fl=loadFlags(),flags=[],letters=[],today=new Date();let cnt=0;
- for(let i=6;i>=0;i--){const d=new Date(today);d.setDate(today.getDate()-i);const on=!!fl[dkey(d)];flags.push(on);if(on)cnt++;letters.push('DLMXJVS'[d.getDay()])}
- document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7','ÚLTIMOS 7 DÍAS')+'<div class="lbl">RACHA</div>'}
-document.getElementById('w3').addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r)return;const i=+r.dataset.i,d=new Date();d.setDate(d.getDate()-(6-i));const fl=loadFlags(),k=dkey(d);if(fl[k])delete fl[k];else fl[k]=1;localStorage.setItem('racha',JSON.stringify(fl));renderWidgets()});
+ const mon=new Date(today);mon.setDate(today.getDate()-((today.getDay()+6)%7));
+ for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const on=!!fl[dkey(d)];flags.push(on);if(on)cnt++;letters.push('LMXJVSD'[i])}
+ document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7','ESTA SEMANA')+'<div class="lbl">RACHA</div>'}
+(function(){const w=document.getElementById('w3');let tm=null,fired=false;
+ w.addEventListener('pointerdown',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r)return;fired=false;
+  const i=+r.dataset.i,ti=(new Date().getDay()+6)%7;
+  if(i!==ti){tm=null;return}
+  tm=setTimeout(()=>{fired=true;const fl=loadFlags(),k=dkey(new Date());if(fl[k])delete fl[k];else fl[k]=1;localStorage.setItem('racha',JSON.stringify(fl));if(navigator.vibrate)navigator.vibrate(40);renderWidgets()},900)});
+ ['pointerup','pointercancel','pointerleave'].forEach(t=>w.addEventListener(t,()=>{clearTimeout(tm)}));
+ w.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r||fired)return;const i=+r.dataset.i,ti=(new Date().getDay()+6)%7;
+  try{Jarvis.toast(i===ti?'Mantén pulsado para marcar HOY (solo si lo cumpliste)':'Solo se marca el día de hoy')}catch(_){}})})();
 function renderAgenda(){let o;try{o=JSON.parse(call('nextEvent')||'{}')}catch(e){o={}}
  const t=document.getElementById('agt'),n=document.getElementById('agn'),s=document.getElementById('ags'),gs=document.getElementById('greetsub'),ek=document.getElementById('evk'),ev=document.getElementById('evv');
  if(!o.perm){t.textContent='+';n.textContent='ACTIVAR CALENDARIO';s.textContent='TOCA PARA DAR PERMISO';gs.textContent='CALENDARIO SIN CONECTAR';ev.innerHTML='--';ek.textContent='PRÓX. EVENTO';window.__needCal=true;return}
