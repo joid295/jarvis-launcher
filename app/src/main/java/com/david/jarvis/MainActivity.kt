@@ -75,6 +75,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         js("window.refreshAll&&refreshAll()")
+        Updater.check(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Updater.installIfReady(this)
     }
 
     @Deprecated("Deprecated in Java")
