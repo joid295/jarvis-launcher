@@ -53,9 +53,17 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .app{text-align:center;font-size:12px;letter-spacing:.06em;color:#CFEFF5;padding:4px 2px}.app img{width:52px;height:52px;display:block;margin:0 auto 6px;border-radius:12px;background:rgba(40,130,155,.12)}
 .app span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .app:active{opacity:.5}
+
+/* holograma */
+.l1,.l2,.agenda,.chip{box-shadow:inset 0 2px 0 rgba(150,230,245,.38),inset 0 0 34px rgba(58,169,196,.14)}
+.l2,.agenda{box-shadow:inset 0 2px 0 rgba(255,214,130,.40),inset 0 0 34px rgba(255,176,32,.12)}
+.tag .v,.w svg,.greet span{text-shadow:0 0 14px rgba(92,200,224,.45)}
+.holo{position:absolute;inset:0;pointer-events:none;z-index:5;background:repeating-linear-gradient(0deg,rgba(92,200,224,.045) 0 2px,transparent 2px 7px);mix-blend-mode:screen}
+.sweep{position:absolute;left:0;right:0;height:240px;top:-240px;pointer-events:none;z-index:5;background:linear-gradient(180deg,transparent,rgba(92,200,224,.10) 70%,rgba(160,235,250,.22) 98%,transparent);animation:sweep 9s linear infinite}
+@keyframes sweep{0%{top:-240px;opacity:0}6%{opacity:1}55%{top:2400px;opacity:1}56%,100%{top:2400px;opacity:0}}
 </style></head><body>
 <div id="stage">
- <div class="lift"></div>
+ <div class="lift"></div><div class="holo"></div><div class="sweep"></div>
  <div class="abs top" id="topbar"><i></i><span id="date">LUNES · 21 DICIEMBRE</span><i></i></div>
  <div class="abs sub"><b>◆</b> JARVIS LISTO · TOCA LA BARRA PARA HABLAR</div>
 
@@ -192,4 +200,27 @@ window.onHome=()=>{closeDrawer();appsList=null};
  let gy=null;grid.addEventListener('touchstart',e=>{gy=e.touches[0].clientY},{passive:true});grid.addEventListener('touchend',e=>{if(gy!==null&&grid.scrollTop<=0&&e.changedTouches[0].clientY-gy>140)closeDrawer();gy=null},{passive:true})})();
 
 refreshAll();setInterval(tickClock,5000);setInterval(refreshAll,60000);
+
+/* efecto holograma: flotar + paralaje con giroscopio */
+(function(){
+ const L=[['.top,.sub',4],['.tag',8],['.lead',8],['.w',12],['.greet',14],['#clock',22],['.agbd,.agin,.agenda',10],['.voice',12],['.dock',16]];
+ const items=[];let n=0;
+ L.forEach(([sel,d])=>document.querySelectorAll('#stage '+sel).forEach(el=>{items.push({el,d,ph:(n++)*1.7,fl:sel!=='.lead'&&sel!=='.top,.sub'?4.5:0})}));
+ let tx=0,ty=0,cx=0,cy=0,bx=null,by=null,has=false;
+ addEventListener('deviceorientation',e=>{if(e.gamma==null)return;has=true;
+  if(bx===null){bx=e.gamma;by=e.beta}
+  bx+=(e.gamma-bx)*0.01;by+=(e.beta-by)*0.01;
+  tx=Math.max(-1,Math.min(1,(e.gamma-bx)/14));ty=Math.max(-1,Math.min(1,(e.beta-by)/14))});
+ let last=0;
+ function tick(t){requestAnimationFrame(tick);
+  if(document.hidden||t-last<33)return;last=t;
+  const s=t/1000;
+  if(!has){tx=Math.sin(s*.35)*.6;ty=Math.cos(s*.28)*.4}
+  cx+=(tx-cx)*.12;cy+=(ty-cy)*.12;
+  items.forEach(i=>{const y=i.fl?Math.sin(s*.9+i.ph)*i.fl:0;
+   i.el.style.translate=(cx*i.d).toFixed(1)+'px '+(cy*i.d+y).toFixed(1)+'px'});
+  stage.style.backgroundPosition=(-cx*14).toFixed(1)+'px '+(-cy*14).toFixed(1)+'px';
+ }
+ requestAnimationFrame(tick);
+})();
 </script></body></html>
