@@ -93,6 +93,7 @@ class MainActivity : Activity() {
         super.onResume()
         hideStatusBar()
         visible = true
+        if (Actions.autoOn(this)) Actions.schedule(this)
         js("window.refreshAll&&refreshAll()")
         Updater.check(this, false) { js("window.renderStatus&&renderStatus()") }
         Updater.pendingConfirm?.let { Updater.pendingConfirm = null; try { startActivity(it) } catch (e: Exception) {} }
@@ -276,6 +277,26 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun noche(): String {
+            val m = Actions.missing(this@MainActivity)
+            if (m.isNotEmpty()) { runOnUiThread { Actions.openPermission(this@MainActivity, m) }; return "perm:" + m }
+            return if (Actions.noche(this@MainActivity)) "ok" else "fail"
+        }
+
+        @JavascriptInterface
+        fun nocheAuto(): String {
+            val a = this@MainActivity.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            if (!Actions.autoOn(this@MainActivity)) {
+                if (!a.canScheduleExactAlarms()) { runOnUiThread { Actions.openPermission(this@MainActivity, "alarm") }; return "perm:alarm" }
+                Actions.setAuto(this@MainActivity, true); return "on"
+            }
+            Actions.setAuto(this@MainActivity, false); return "off"
+        }
+
+        @JavascriptInterface
+        fun nocheAutoState(): Boolean = Actions.autoOn(this@MainActivity)
+
+        @JavascriptInterface
         fun nextEvent(): String {
             val o = JSONObject()
             if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
@@ -384,6 +405,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun macro(name: String) {
+            if (name.equals("NOCHE", true)) return
             // Avisa a MacroDroid: en la macro, disparador "Intent recibido" con la acción com.david.jarvis.<NOMBRE>
             val action = "com.david.jarvis." + name.uppercase()
             sendBroadcast(Intent(action))

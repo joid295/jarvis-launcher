@@ -131,7 +131,7 @@ const GB=1024*1024*1024;
 const mock={info:()=>JSON.stringify({storageTotal:512*GB*0.93,storageFree:422*GB,ramTotal:7.6*GB,net:'wifi',battery:60}),
  nextEvent:()=>JSON.stringify({perm:true,today:1,event:{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false}}),
  apps:()=>JSON.stringify(['Calculadora','Calendario','Cámara','Chrome','Claude','Contactos','Galería','Mensajes','Reloj','Teléfono','TikTok','WhatsApp','YouTube Music'].map(n=>({name:n,pkg:'x.'+n}))),
- icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{},navInset:()=>126,appInfo:()=>{}};
+ icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},noche:()=>'ok',nocheAuto:()=>'on',nocheAutoState:()=>false,homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{},navInset:()=>126,appInfo:()=>{}};
 const B=window.Jarvis||mock;
 function call(n,...a){try{return B[n](...a)}catch(e){return null}}
 function pt(cx,cy,r,deg){const a=deg*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]}
@@ -248,7 +248,11 @@ function renderDock(){dock.innerHTML='';const D=loadDock();D.forEach((it,i)=>{co
 for(const k of ['phone','tiktok','camera','notes']){const d=document.createElement('div');d.className='ic';d.innerHTML='<div class="hx">'+hexframe(icons[k])+'</div>'+names[k];d.onclick=()=>{if(!call('launchDock',k)){call('toast','No encontré esa app: ábrela desde el cajón');openDrawer()}};dock.appendChild(d)}
 const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=document.createElement('i');e.style.animation='none';const u=document.createElement('u');u.style.opacity=.35;e.appendChild(u);wave.appendChild(e)}
 document.getElementById('voice').addEventListener('click',e=>{if(e.target.closest('#chipNoche'))return;call('assistant')});
-document.getElementById('chipNoche').addEventListener('click',e=>{e.stopPropagation();call('macro','NOCHE')});
+(function(){const c=document.getElementById('chipNoche');let tm=null,fired=false;
+ function paint(){c.style.opacity=1;c.title=''}
+ c.addEventListener('pointerdown',e=>{e.stopPropagation();fired=false;tm=setTimeout(()=>{fired=true;if(navigator.vibrate)navigator.vibrate(40);const r=call('nocheAuto');call('toast',r==='on'?'Modo noche automático: cada día a las 23:00':r==='off'?'Modo noche automático: apagado':'Activa «Alarmas y recordatorios» para Jarvis y mantén pulsado otra vez')},800)});
+ ['pointerup','pointercancel','pointerleave'].forEach(t=>c.addEventListener(t,()=>clearTimeout(tm)));
+ c.addEventListener('click',e=>{e.stopPropagation();if(fired)return;const r=call('noche');call('toast',r==='ok'?'Modo noche activado':r==='perm:write'?'Permite «Modificar ajustes del sistema» para Jarvis y vuelve a tocar':r==='perm:dnd'?'Permite «No molestar» para Jarvis y vuelve a tocar':'No se pudo activar')})})();
 document.getElementById('agenda').addEventListener('click',()=>{if(window.__needCal)call('requestCalendar')});
 // mantener pulsada la fecha: ajustes para cambiar de launcher (salida de emergencia)
 (function(){let tm;const el=document.getElementById('topbar');el.addEventListener('touchstart',()=>{tm=setTimeout(()=>call('homeSettings'),900)});['touchend','touchmove','touchcancel'].forEach(ev=>el.addEventListener(ev,()=>clearTimeout(tm)))})();
