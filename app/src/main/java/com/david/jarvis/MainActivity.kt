@@ -63,6 +63,9 @@ class MainActivity : Activity() {
         web.webViewClient = WebViewClient()
         web.addJavascriptInterface(Bridge(), "Jarvis")
         setContentView(web)
+        registerReceiver(object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { Updater.installIfReady(c) }
+        }, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         web.loadUrl("file:///android_asset/index.html")
     }
 
@@ -98,7 +101,6 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         visible = false
-        Updater.installIfReady(this)
     }
 
     @Deprecated("Deprecated in Java")
@@ -113,6 +115,8 @@ class MainActivity : Activity() {
     }
 
     private fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
+
+    private val iconCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     inner class Bridge {
 
@@ -330,6 +334,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun icon(pkg: String): String {
+            iconCache[pkg]?.let { return it }
             return try {
                 val d = packageManager.getApplicationIcon(pkg)
                 val s = 96
@@ -338,7 +343,9 @@ class MainActivity : Activity() {
                 d.setBounds(0, 0, s, s); d.draw(c)
                 val out = ByteArrayOutputStream()
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-                "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                val r = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                iconCache[pkg] = r
+                r
             } catch (e: Exception) { "" }
         }
 
