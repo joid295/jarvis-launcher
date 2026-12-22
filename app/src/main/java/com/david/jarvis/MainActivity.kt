@@ -398,6 +398,55 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun usageOk(): Boolean {
+            val ao = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val m = if (android.os.Build.VERSION.SDK_INT >= 29) ao.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+                    else @Suppress("DEPRECATION") ao.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            return m == android.app.AppOpsManager.MODE_ALLOWED
+        }
+
+        @JavascriptInterface
+        fun requestUsage() {
+            runOnUiThread {
+                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                catch (e: Exception) { try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
+            }
+        }
+
+        /** Minutos de uso en primer plano de las apps dadas, lunes a domingo de esta semana (JSON de 7 números). */
+        @JavascriptInterface
+        fun usageWeek(pkgs: String): String {
+            if (!usageOk()) return "\"perm\""
+            val set = pkgs.split(",").filter { it.isNotEmpty() }.toSet()
+            val cal = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                add(java.util.Calendar.DAY_OF_YEAR, -((get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7))
+            }
+            val start = cal.timeInMillis; val now = System.currentTimeMillis(); val day = 86400000L
+            val ms = LongArray(7)
+            fun add(a: Long, b: Long) {
+                var f = a
+                while (f < b) {
+                    val i = ((f - start) / day).toInt(); if (i !in 0..6) break
+                    val e = minOf(b, start + (i + 1) * day); ms[i] += e - f; f = e
+                }
+            }
+            val usm = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val ev = usm.queryEvents(start, now); val e = android.app.usage.UsageEvents.Event()
+            val open = HashMap<String, Long>()
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e)
+                if (e.packageName !in set) continue
+                when (e.eventType) {
+                    android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> if (!open.containsKey(e.packageName)) open[e.packageName] = e.timeStamp
+                    android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED -> open.remove(e.packageName)?.let { add(it, e.timeStamp) }
+                }
+            }
+            open.values.forEach { add(it, now) }
+            return JSONArray(ms.map { (it / 60000).toInt() }).toString()
+        }
+
+        @JavascriptInterface
         fun apps(): String {
             val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val arr = JSONArray()
