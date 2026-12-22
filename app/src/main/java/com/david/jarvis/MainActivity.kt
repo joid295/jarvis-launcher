@@ -423,6 +423,31 @@ class MainActivity : Activity() {
         }
     }
 
+
+    // ---- números en palabras para temporizador, alarma, volumen y brillo ----
+    private fun wnum(t0: String): String {
+        var t = t0
+        t = t.replace(Regex("\\btres cuartos de hora\\b"), "45 minutos").replace(Regex("\\b(un )?cuarto de hora\\b"), "15 minutos")
+            .replace(Regex("\\bhora y media\\b"), "90 minutos").replace(Regex("\\bmedia hora\\b"), "30 minutos")
+        val u = mapOf("uno" to 1, "una" to 1, "un" to 1, "dos" to 2, "tres" to 3, "cuatro" to 4, "cinco" to 5, "seis" to 6, "siete" to 7, "ocho" to 8, "nueve" to 9)
+        val tens = mapOf("treinta" to 30, "cuarenta" to 40, "cincuenta" to 50, "sesenta" to 60, "setenta" to 70, "ochenta" to 80, "noventa" to 90)
+        val sp = mapOf("diez" to 10, "once" to 11, "doce" to 12, "trece" to 13, "catorce" to 14, "quince" to 15, "dieciseis" to 16, "diecisiete" to 17, "dieciocho" to 18, "diecinueve" to 19, "veinte" to 20,
+            "veintiuno" to 21, "veintiuna" to 21, "veintidos" to 22, "veintitres" to 23, "veinticuatro" to 24, "veinticinco" to 25, "veintiseis" to 26, "veintisiete" to 27, "veintiocho" to 28, "veintinueve" to 29)
+        t = t.replace(Regex("\\b(treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa) y (uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\\b")) { m -> ((tens[m.groupValues[1]] ?: 0) + (u[m.groupValues[2]] ?: 0)).toString() }
+        t = t.replace(Regex("\\bveinte y (uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\\b")) { m -> (20 + (u[m.groupValues[1]] ?: 0)).toString() }
+        sp.forEach { (k, v) -> t = t.replace(Regex("\\b$k\\b"), v.toString()) }
+        tens.forEach { (k, v) -> t = t.replace(Regex("\\b$k\\b"), v.toString()) }
+        // "un/una/uno" solo cuando van delante de una unidad de tiempo o tras «a la/las»
+        t = t.replace(Regex("\\b(un|una|uno) (minuto|hora|segundo)"), "1 $2").replace(Regex("\\ba las? (uno|una|un)\\b"), "a la 1")
+        u.filter { it.key !in listOf("un", "una", "uno") }.forEach { (k, v) -> t = t.replace(Regex("\\b$k\\b"), v.toString()) }
+        return t
+    }
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val c = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        return c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+    private fun beep(kind: Int) { try { android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 55).startTone(kind, 90) } catch (_: Exception) {} }
     private fun launchPkg(pkg: String) { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     private fun openUrl(url: String, pkg: String) {
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -549,8 +574,11 @@ class MainActivity : Activity() {
     private fun startGemListen() {
         val key = bp().getString("gk", "") ?: ""
         stopListen(); val tok = ++gemTok
+        if (!isOnline()) { beep(android.media.ToneGenerator.TONE_SUP_ERROR); js("window.onHeardErr&&onHeardErr('SIN INTERNET · LA VOZ NECESITA CONEXIÓN')"); return }
+        if (!quietNext) beep(android.media.ToneGenerator.TONE_PROP_BEEP)
         js("window.onListen&&onListen()")
         Thread {
+            Thread.sleep(if (quietNext) 0L else 220L)
             val sr = 16000
             val minBuf = android.media.AudioRecord.getMinBufferSize(sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
             val rec = try { android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 8192)) } catch (e: Exception) { null }
@@ -579,10 +607,11 @@ class MainActivity : Activity() {
                 runOnUiThread { if (quietNext) { quietNext = false; askState = null; js("window.onListenEnd&&onListenEnd()") } else js("window.onHeardErr&&onHeardErr('No te escuché')") }
                 return@Thread
             }
+            beep(android.media.ToneGenerator.TONE_PROP_ACK)
             js("window.onThink&&onThink('')")
             val text = gemAudio(key, wavOf(out.toByteArray(), sr))
             if (gemTok != tok) return@Thread
-            if (text == null) { js("window.onHeardErr&&onHeardErr('Sin internet para la voz')"); return@Thread }
+            if (text == null) { beep(android.media.ToneGenerator.TONE_SUP_ERROR); js("window.onHeardErr&&onHeardErr('SIN RESPUESTA · REVISA TU INTERNET')"); return@Thread }
             if (text.isEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return@Thread }
             quietNext = false
             js("window.onHeard&&onHeard(${q(text)},false)")
@@ -667,7 +696,8 @@ class MainActivity : Activity() {
 
     /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
     private fun runCommand(raw: String): String {
-        val t = norm(raw)
+        val t0n = norm(raw).let { z -> var r = z; repeat(3) { r = r.replace(Regex("^(oye |hey |ey |ok |okay |bueno |pues |entonces |ahora |jarvis |por favor |porfa |me podrias |podrias |puedes |podemos |quiero que |necesito que |me gustaria que |haz que |hazme el favor de |dime |ya )"), "") }; r.replace(Regex("( por favor| porfa| jarvis| gracias)$"), "").trim() }
+        val t = if (Regex("temporizador|alarma|volumen|brillo|recuerda|recordame|avisame|minuto|segundo|hora").containsMatchIn(t0n)) wnum(t0n) else t0n
         fun has(vararg k: String) = k.any { t.contains(it) }
         val off = has("desactiva", "apaga", "quita", "cancela")
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
