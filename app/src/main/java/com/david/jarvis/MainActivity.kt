@@ -113,54 +113,90 @@ class MainActivity : Activity() {
             if (Actions.autoOn(this)) Actions.schedule(this)
             Updater.check(this, false) { js("window.renderStatus&&renderStatus()") }
         }, 1500)
+        if (permRun) schedulePerm(900)
         js("window.refreshAll&&window.__ready&&refreshAll()")
         Updater.pendingConfirm?.let { Updater.pendingConfirm = null; try { startActivity(it) } catch (e: Exception) {} }
     }
 
-    /** Noche 23:00 / día 6:00 quedan integrados solos: pide cada permiso (máx. 2 veces) y activa. */
-    private fun autoSetup() {
-        val p = getSharedPreferences("act", MODE_PRIVATE)
-        if (p.getBoolean("autoOff", false)) return
+    // ---------- asistente de permisos: tras cada actualización los muestra todos juntos ----------
+    private class PI(val id: String, val name: String, val why: String, val ok: Boolean, val rt: Boolean = false, val perm: String = "")
+    private var permRun = false
+    private var permRtAsked = false
+    private val permAsked = HashSet<String>()
+    private var permR: Runnable? = null
+    private fun curVer() = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+
+    private fun permItems(): List<PI> {
+        fun g(x: String) = checkSelfPermission(x) == PackageManager.PERMISSION_GRANTED
         val am = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
         val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-        var need = ""
-        if (!am.canScheduleExactAlarms()) need = "alarm" else { val m = Actions.missing(this); if (m.isNotEmpty()) need = m }
-        if (need.isEmpty() && !pm.isIgnoringBatteryOptimizations(packageName)) need = "batt"
-        if (need.isEmpty() && !Settings.canDrawOverlays(this)) need = "overlay"
-        if (need.isEmpty()) { if (!Actions.autoOn(this)) Actions.setAuto(this, true); return }
-        if (need == "batt" || need == "overlay") { if (am.canScheduleExactAlarms() && Actions.missing(this).isEmpty() && !Actions.autoOn(this)) Actions.setAuto(this, true) }
-        val n = p.getInt("ask_$need", 0)
-        if (n >= 2) { if (need == "batt" && am.canScheduleExactAlarms() && Actions.missing(this).isEmpty() && !Actions.autoOn(this)) Actions.setAuto(this, true); return }
-        p.edit().putInt("ask_$need", n + 1).apply()
-        val msg = when (need) {
-            "alarm" -> "Jarvis: activa «Alarmas y recordatorios» (para noche y día automáticos)"
-            "write" -> "Jarvis: activa «Modificar ajustes del sistema» (brillo)"
-            "dnd" -> "Jarvis: activa «No molestar» (para el modo noche)"
-            "overlay" -> "Jarvis: activa «Mostrar sobre otras apps» (para reabrirse solo al actualizar)"
-            else -> "Jarvis: elige «Permitir» para que el sistema no lo cierre"
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val l = ArrayList<PI>()
+        l.add(PI("mic", "Micrófono", "Para escucharte", g(Manifest.permission.RECORD_AUDIO), true, Manifest.permission.RECORD_AUDIO))
+        l.add(PI("contacts", "Contactos", "Llamadas y mensajes por nombre", g(Manifest.permission.READ_CONTACTS), true, Manifest.permission.READ_CONTACTS))
+        l.add(PI("call", "Llamadas", "Llamar tras tu «sí»", g(Manifest.permission.CALL_PHONE), true, Manifest.permission.CALL_PHONE))
+        l.add(PI("cal", "Calendario", "Tus eventos y entregas", g(Manifest.permission.READ_CALENDAR), true, Manifest.permission.READ_CALENDAR))
+        l.add(PI("loc", "Ubicación", "Solo para leer el nombre del wifi", g(Manifest.permission.ACCESS_FINE_LOCATION), true, Manifest.permission.ACCESS_FINE_LOCATION))
+        if (Build.VERSION.SDK_INT >= 33) l.add(PI("notif", "Avisos de Jarvis", "Batería baja y recordatorios", g("android.permission.POST_NOTIFICATIONS"), true, "android.permission.POST_NOTIFICATIONS"))
+        l.add(PI("alarm", "Alarmas y recordatorios", "Modo noche y día automáticos", am.canScheduleExactAlarms()))
+        l.add(PI("write", "Modificar ajustes del sistema", "Brillo", Settings.System.canWrite(this)))
+        l.add(PI("dnd", "No molestar", "Modo noche, enfoque y perfiles", nm.isNotificationPolicyAccessGranted))
+        l.add(PI("batt", "Sin ahorro de batería", "Que Honor no cierre a Jarvis", pm.isIgnoringBatteryOptimizations(packageName)))
+        l.add(PI("overlay", "Mostrar sobre otras apps", "Reabrirse tras actualizar", Settings.canDrawOverlays(this)))
+        l.add(PI("usage", "Acceso de uso", "Rachas de hábitos", Bridge().usageOk()))
+        l.add(PI("notifl", "Acceso a avisos", "Contadores en los íconos (sin leer mensajes)", (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)))
+        l.add(PI("access", "Control total (Accesibilidad)", "Tocar, escribir y enviar por voz", JarvisAccess.inst != null))
+        return l
+    }
+
+    private fun showPerms() {
+        val arr = JSONArray(); permItems().forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("why", it.why).put("ok", it.ok)) }
+        js("window.showPerms&&showPerms(${q(arr.toString())},${permRun})")
+    }
+
+    private fun schedulePerm(ms: Long) { permR?.let { web.removeCallbacks(it) }; permR = Runnable { permNext() }; web.postDelayed(permR!!, ms) }
+
+    private fun openSpecial(id: String) {
+        val u = Uri.parse("package:$packageName")
+        val i = when (id) {
+            "batt" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, u)
+            "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, u)
+            "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, u)
+            "notifl" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            "access" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            else -> { Actions.openPermission(this, id); return }
         }
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-        if (need == "overlay") {
-            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
-        } else if (need == "batt") {
-            try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
-        } else Actions.openPermission(this, need)
+        try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { try { if (id == "usage") startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
     }
 
-    override fun onStop() {
-        super.onStop()
-        stopListen()
-        visible = false; resumedNow = false
+    private fun permNext() {
+        val items = permItems()
+        if (items.all { it.ok }) { permRun = false; js("window.hidePerms&&hidePerms()"); Toast.makeText(this, "Jarvis: todos los permisos listos", Toast.LENGTH_SHORT).show(); autoSetup(); return }
+        permRun = true
+        val rt = items.filter { !it.ok && it.rt }
+        if (rt.isNotEmpty() && !permRtAsked) { permRtAsked = true; showPerms(); requestPermissions(rt.map { it.perm }.toTypedArray(), 20); return }
+        val sp = items.firstOrNull { !it.ok && !it.rt && it.id !in permAsked }
+        if (sp == null) { permRun = false; showPerms(); return }
+        permAsked.add(sp.id); showPerms()
+        Toast.makeText(this, "Jarvis: activa «${sp.name}»", Toast.LENGTH_LONG).show()
+        openSpecial(sp.id)
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        // Un launcher no se cierra con Atrás; solo cierra su cajón.
-        js("window.onBack&&onBack()")
+    /** Automatiza noche/día cuando lo base está listo y, si falta algo, muestra el asistente una vez por versión. */
+    private fun autoSetup() {
+        val p = getSharedPreferences("act", MODE_PRIVATE)
+        val am = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        if (!p.getBoolean("autoOff", false) && am.canScheduleExactAlarms() && Actions.missing(this).isEmpty() && !Actions.autoOn(this)) Actions.setAuto(this, true)
+        val miss = permItems().any { !it.ok }
+        if (!miss) { js("window.hidePerms&&hidePerms()"); return }
+        if (permRun) return
+        if (p.getString("permsDismiss", "") == curVer()) return
+        showPerms()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 20) schedulePerm(400)
         if (requestCode == 9 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) web.postDelayed({ startListen() }, 500)
         js("window.refreshAll&&refreshAll()")
     }
@@ -657,6 +693,7 @@ class MainActivity : Activity() {
                     else -> "No tengo un perfil llamado «$nm». Los perfiles son universidad, casa y gimnasio"
                 }
             }
+            has("permisos") && has("revisa", "muestra", "pide", "abre", "faltan", "necesitas") -> { getSharedPreferences("act", MODE_PRIVATE).edit().remove("permsDismiss").apply(); runOnUiThread { showPerms() }; "Te muestro los permisos" }
             has("olvida este wifi", "olvida esta red") -> { val sd = wifiSsid(); if (sd == null) "No veo un wifi conectado" else { val m = JSONObject(bp().getString("wifis", "{}") ?: "{}"); m.remove(sd); bp().edit().putString("wifis", m.toString()).apply(); "Olvidé «$sd»" } }
             has("voy a estudiar", "a estudiar", "modo estudio") -> chain("estudiar")
             has("voy al gym", "voy al gimnasio", "vamos al gym", "hora del gym") -> chain("gym")
@@ -1125,6 +1162,12 @@ class MainActivity : Activity() {
         fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
 
         private var torchOn = false
+        @JavascriptInterface
+        fun permGo() { runOnUiThread { permAsked.clear(); permRtAsked = false; permNext() } }
+
+        @JavascriptInterface
+        fun permSkip() { runOnUiThread { permRun = false; getSharedPreferences("act", MODE_PRIVATE).edit().putString("permsDismiss", curVer()).apply(); js("window.hidePerms&&hidePerms()") } }
+
         @JavascriptInterface
         fun listen() { runOnUiThread { followN = 0; quietNext = false; followUp = false; startListen() } }
 

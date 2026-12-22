@@ -450,4 +450,22 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
  setInterval(()=>{if(p.classList.contains('open')&&!document.hidden)all()},6000);
 })();
 </script>
+<div id="perms" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:99998;background:rgba(3,10,14,.97);flex-direction:column;padding:34px 22px 28px;box-sizing:border-box;font-family:Quantico,sans-serif;color:#E6F7FB">
+ <div style="font-size:13px;letter-spacing:.28em;color:#5CC8E0">JARVIS · ACTUALIZADO</div>
+ <div style="font-size:24px;letter-spacing:.1em;margin:8px 0 4px;color:#FFD27A">PERMISOS</div>
+ <div id="permSub" style="font-size:13px;opacity:.75;margin-bottom:16px;line-height:1.4">Acéptalos de una vez. Los primeros salen juntos; el resto te lleva a Ajustes y vuelve solo.</div>
+ <div id="permList" style="flex:1;overflow:auto"></div>
+ <div style="display:flex;gap:12px;margin-top:16px"><button id="permNo" style="flex:1;padding:15px 6px;white-space:nowrap;background:transparent;border:1px solid #2C8CA5;color:#8FD3E3;font:inherit;letter-spacing:.06em;font-size:12px">AHORA NO</button><button id="permGo" style="flex:2;padding:15px 6px;white-space:nowrap;background:#FFC04D;border:0;color:#1a1000;font:inherit;font-weight:bold;letter-spacing:.06em;font-size:13px">CONCEDER TODO</button></div>
+</div>
+<script>
+(function(){const o=document.getElementById('perms'),L=document.getElementById('permList'),G=document.getElementById('permGo');
+ window.showPerms=(j,run)=>{let a=[];try{a=JSON.parse(j)}catch(e){}
+  L.innerHTML='';let miss=0;a.forEach(it=>{if(!it.ok)miss++;const r=document.createElement('div');r.style.cssText='display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid rgba(44,140,165,.25)';
+   const d=document.createElement('div');d.style.cssText='width:12px;height:12px;flex:none;transform:rotate(45deg);'+(it.ok?'background:#5CC8E0':'border:2px solid #FFC04D');
+   const t=document.createElement('div');t.innerHTML='<div style="font-size:15px;letter-spacing:.06em"></div><div style="font-size:12px;opacity:.65;margin-top:2px"></div>';t.children[0].textContent=it.name;t.children[1].textContent=it.why;t.style.opacity=it.ok?.55:1;
+   r.appendChild(d);r.appendChild(t);L.appendChild(r)});
+  G.textContent=run?'CONTINUANDO…':(miss?'CONCEDER TODO ('+miss+')':'LISTO');o.style.display='flex'};
+ window.hidePerms=()=>{o.style.display='none'};
+ G.onclick=()=>{call('permGo')};document.getElementById('permNo').onclick=()=>{call('permSkip')}})();
+</script>
 </body></html>
