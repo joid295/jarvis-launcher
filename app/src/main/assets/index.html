@@ -118,7 +118,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 // ---------- utilidades ----------
 const T='#5CC8E0',D='#124A5A',L='#2C8CA5',A='#FFB020',W='#F2FCFF';
 const stage=document.getElementById('stage');
-const TSH=50;
+const TSH=14;
 function fit(){const s=innerWidth/1080;stage.style.transform='scale('+s+')';stage.style.top=(-TSH*s)+'px';stage.style.height=(innerHeight/s+TSH)+'px';
  let n=0;try{n=+(window.Jarvis?Jarvis.navInset():(window.__mockNav||0))||0}catch(e){}stage.style.setProperty('--nav',(n/(devicePixelRatio*s)).toFixed(0)+'px')}
 addEventListener('resize',fit);fit();
@@ -182,7 +182,8 @@ function renderInfo(){try{info=JSON.parse(call('info')||'{}')}catch(e){info={}}
  let name=n==='wifi'?(info.ssid||'WIFI'):n==='cell'?(info.carrier||'DATOS'):n==='none'?'SIN RED':'RED';
  nk.textContent=n==='wifi'?(info.ssid?'WIFI':(info.finePerm?'RED':'TOCA · VER NOMBRE')):n==='cell'?'DATOS MÓVILES':'RED';
  if(n==='wifi'&&!info.ssid&&!info.finePerm)window.__needFine=true;
- nv.textContent=name.toUpperCase();nv.style.fontSize=name.length>14?'26px':name.length>10?'32px':name.length>7?'38px':'46px';nv.style.overflow='hidden';nv.style.textOverflow='ellipsis';nv.style.maxWidth='240px';
+ nv.textContent=name.toUpperCase();nv.style.whiteSpace='nowrap';nv.style.display='block';nv.style.width='190px';nv.style.marginLeft='auto';nv.style.overflow='hidden';nv.style.textOverflow='ellipsis';
+ let fs=46;nv.style.fontSize=fs+'px';while(nv.scrollWidth>190&&fs>20){fs-=2;nv.style.fontSize=fs+'px'}
  if(info.storageFree!=null)document.getElementById('free').innerHTML=Math.round(info.storageFree/GB)+'<em>GB</em>';
  renderWidgets()}
 function renderWidgets(){
