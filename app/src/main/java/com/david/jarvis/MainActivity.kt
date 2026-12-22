@@ -165,7 +165,8 @@ class MainActivity : Activity() {
     // ---------- voz y órdenes ----------
     private var recognizer: android.speech.SpeechRecognizer? = null
 
-    private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").trim()
+    private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+        .replace(Regex("wi[\\s-]*fi"), "wifi").replace(Regex("blue[\\s-]*tooth"), "bluetooth").replace("whats app", "whatsapp").replace("tik tok", "tiktok").replace(Regex("[¿?¡!,.]"), " ").replace(Regex("\\s+"), " ").trim()
     private fun q(s: String) = org.json.JSONObject.quote(s)
 
     private fun startListen(useGoogle: Boolean = true) {
@@ -249,26 +250,28 @@ class MainActivity : Activity() {
             return if (f(this)) ok else "No se pudo"
         }
         return when {
-            has("modo noche") -> act({ Actions.noche(it) }, "Modo noche activado")
-            has("modo dia") -> act({ Actions.dia(it) }, "Modo día activado")
-            has("linterna") -> try {
+            has("modo noche", "a dormir", "buenas noches", "voy a dormir", "me duermo", "hora de dormir") -> act({ Actions.noche(it) }, "Modo noche activado")
+            has("modo dia", "buenos dias", "ya desperte", "me desperte", "despierta") -> act({ Actions.dia(it) }, "Modo día activado")
+            has("linterna", "flash", "lampara", "luz del celular", "alumbra", "ilumina") -> try {
                 val cm = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
                 val id = cm.cameraIdList.first { cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
                 cm.setTorchMode(id, !off); if (off) "Linterna apagada" else "Linterna encendida"
             } catch (e: Exception) { "No pude usar la linterna" }
-            has("no molest") -> {
+            has("no molest", "no me molesten", "no me interrumpas") -> {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
                 if (!nm.isNotificationPolicyAccessGranted) perm("dnd")
                 else { nm.setInterruptionFilter(if (off) android.app.NotificationManager.INTERRUPTION_FILTER_ALL else android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS); if (off) "No molestar apagado" else "No molestar activado" }
             }
-            has("volumen") || has("silencio") -> {
+            has("volumen", "silencio", "sonido", "mas fuerte", "mas bajito", "mas alto", "callate", "mute") -> {
                 val mx = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC); val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-                val v = when { has("silencio", "mute") -> 0; has("maximo") -> mx; has("sube", "subir", "mas") -> minOf(mx, cur + mx / 6 + 1); has("baja", "bajar", "menos") -> maxOf(0, cur - mx / 6 - 1); num != null -> mx * num.coerceIn(0, 100) / 100; else -> -1 }
+                val v = when { has("silencio", "mute", "callate") -> 0; has("maximo") -> mx; has("baja", "bajar", "menos", "mas bajito", "mas bajo", "disminuye") -> maxOf(0, cur - mx / 6 - 1); has("sube", "subir", "mas fuerte", "mas alto", "aumenta") -> minOf(mx, cur + mx / 6 + 1); num != null -> mx * num.coerceIn(0, 100) / 100; else -> -1 }
                 if (v < 0) "¿A qué volumen?" else { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0); "Volumen al " + (v * 100 / mx) + "%" }
             }
-            has("brillo") -> {
+            has("brillo", "pantalla mas oscura", "pantalla mas clara", "muy oscuro", "muy claro", "mucha luz") -> {
                 if (!Settings.System.canWrite(this)) perm("write")
                 else if (has("automatic")) { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 1); "Brillo automático" }
+                else if (num == null && has("oscur", "baja", "menos", "mucha luz", "muy claro")) { val cur = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128); Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0); Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, maxOf(1, cur - 50)); "Brillo más bajo" }
+                else if (num == null && has("clara", "sube", "mas", "muy oscuro", "aumenta")) { val cur = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128); Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0); Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, minOf(255, cur + 50)); "Brillo más alto" }
                 else if (num != null) { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0); Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, maxOf(1, 255 * num.coerceIn(0, 100) / 100)); "Brillo al $num%" }
                 else "¿A qué porcentaje?"
             }
@@ -291,10 +294,10 @@ class MainActivity : Activity() {
                     "Temporizador de " + (if (has("segundo")) "$num s" else if (has("hora")) "$num h" else "$num min")
                 }
             }
-            has("wifi") -> { startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Panel de internet" }
+            has("wifi", "internet", "la red") -> { startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Panel de internet" }
             has("bluetooth") -> { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Ajustes de Bluetooth" }
-            has("ajustes", "configuracion") -> { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Abriendo ajustes" }
-            has("bateria") -> { val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); "Batería al " + ((b?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0) * 100 / maxOf(1, b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100)) + "%" }
+            has("ajustes", "configuracion", "configuraciones") -> { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Abriendo ajustes" }
+            has("bateria", "cuanta carga", "cuanto me queda") -> { val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); "Batería al " + ((b?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0) * 100 / maxOf(1, b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100)) + "%" }
             has("que hora") -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()).let { "Son las $it" }
             Regex("^(abre|abrir|abri|ejecuta|inicia|lanza)\\b").containsMatchIn(t) -> {
                 val name = t.replace(Regex("^(abre|abrir|abri|ejecuta|inicia|lanza)\\s+(la\\s+|el\\s+|mi\\s+)?(app\\s+|aplicacion\\s+)?"), "").trim()
@@ -303,7 +306,14 @@ class MainActivity : Activity() {
                 val hit = list.firstOrNull { it.first == name } ?: list.filter { it.first.contains(name) || name.contains(it.first) }.minByOrNull { it.first.length }
                 if (name.isEmpty() || hit == null) "No encontré «$name»" else { packageManager.getLaunchIntentForPackage(hit.second)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; "Abriendo " + name }
             }
-            else -> "No entendí: «$raw»"
+            else -> {
+                val list = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .map { Pair(norm(it.loadLabel(packageManager).toString()), it.activityInfo.packageName) }
+                val hit = list.filter { it.first.length >= 4 && (" $t ").contains(" ${it.first} ") }.maxByOrNull { it.first.length }
+                    ?: list.filter { it.first.length >= 5 && t.split(" ").any { w -> w.length >= 4 && (it.first.startsWith(w) || w.startsWith(it.first)) } }.minByOrNull { it.first.length }
+                if (hit != null) { packageManager.getLaunchIntentForPackage(hit.second)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; "Abriendo " + hit.first }
+                else "No entendí: «$raw»"
+            }
         }
     }
 
