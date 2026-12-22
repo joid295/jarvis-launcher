@@ -354,29 +354,6 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
     }
 
-    // ---- modo prestado ----
-    private fun pinHash(p: String) = java.security.MessageDigest.getInstance("SHA-256").digest(("jarvis|$p").toByteArray()).joinToString("") { "%02x".format(it) }
-    private fun pinDialog(title: String, onOk: (String) -> Unit) {
-        runOnUiThread {
-            val et = android.widget.EditText(this); et.hint = "PIN"; et.setSingleLine(true)
-            et.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            android.app.AlertDialog.Builder(this).setTitle(title).setView(et).setCancelable(true)
-                .setPositiveButton("Aceptar") { _, _ -> onOk(et.text.toString().trim()) }.setNegativeButton("Cancelar", null).show()
-        }
-    }
-    private fun setPrestado(on: Boolean) { bp().edit().putBoolean("prestado", on).apply(); js("window.onPrestado&&onPrestado($on)") }
-    private fun prestadoOn(): String {
-        if ((bp().getString("pin", "") ?: "").isEmpty()) {
-            pinDialog("Crea un PIN de 4 a 8 dígitos para salir del modo prestado") { p -> if (p.length in 4..8) { bp().edit().putString("pin", pinHash(p)).apply(); setPrestado(true) } else Toast.makeText(this, "PIN muy corto", Toast.LENGTH_SHORT).show() }
-            return "Crea tu PIN en la ventana y entro al modo prestado"
-        }
-        setPrestado(true); return "Modo prestado activado. Para salir hace falta tu PIN"
-    }
-    private fun prestadoExit(): String {
-        pinDialog("PIN para salir del modo prestado") { p -> if (pinHash(p) == bp().getString("pin", "")) { setPrestado(false); speak("Bienvenido de vuelta, David") } else Toast.makeText(this, "PIN incorrecto", Toast.LENGTH_SHORT).show() }
-        return "__QUIET__"
-    }
-
     // ---- batería y cargador ----
     private fun batteryWatch() {
         registerReceiver(object : android.content.BroadcastReceiver() {
@@ -501,7 +478,8 @@ class MainActivity : Activity() {
         .replace(Regex("wi[\\s-]*fi"), "wifi").replace(Regex("blue[\\s-]*tooth"), "bluetooth").replace("whats app", "whatsapp").replace("tik tok", "tiktok").replace(Regex("[¿?¡!,.]"), " ").replace(Regex("\\s+"), " ").trim()
     private fun q(s: String) = org.json.JSONObject.quote(s)
 
-    private fun startListen(useGoogle: Boolean = true) {
+    private val vLangs = listOf("es-EC", "es-419", "es-MX", "es-US", "es-ES")
+    private fun startListen(useGoogle: Boolean = true, li: Int = bp().getInt("vlang", 0)) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 9); return
         }
@@ -519,8 +497,9 @@ class MainActivity : Activity() {
             override fun onEndOfSpeech() {}
             override fun onError(e: Int) {
                 if (e == android.speech.SpeechRecognizer.ERROR_CLIENT || e == 12 || e == 13) {
-                    if (googleOk) { runOnUiThread { startListen(false) }; return }
-                    runOnUiThread { voiceDialog() }; return
+                    if (li + 1 < vLangs.size && (e == 12 || e == 13 || li < 2)) { runOnUiThread { startListen(useGoogle, li + 1) }; return }
+                    if (googleOk) { runOnUiThread { startListen(false, 0) }; return }
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Voz propia no disponible (código $e); uso el cuadro de Google", Toast.LENGTH_LONG).show(); voiceDialog() }; return
                 }
                 if (quietNext && (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
                     quietNext = false; askState = null; js("window.onListenEnd&&onListenEnd()"); return
@@ -535,13 +514,13 @@ class MainActivity : Activity() {
             override fun onResults(b: Bundle?) {
                 val t = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                 if (t.isEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return }
-                quietNext = false; handle(t)
+                quietNext = false; bp().edit().putInt("vlang", li).apply(); handle(t)
             }
             override fun onEvent(t: Int, b: Bundle?) {}
         })
         r.startListening(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, vLangs[li.coerceIn(0, vLangs.size - 1)])
             putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
             putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
@@ -586,20 +565,28 @@ class MainActivity : Activity() {
         }
         val ideaM = Regex("^\\s*(idea|anota|apunta|nota|guarda la idea)\\b\\s*[:,]?\\s*(.+)", RegexOption.IGNORE_CASE).find(raw)
         return when {
-            ideaM != null && !bp().getBoolean("prestado", false) -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
-            // ---- modo prestado ----
-            bp().getBoolean("prestado", false) && has("salir del modo prestado", "termina el modo prestado", "quita el modo prestado", "desactiva el modo prestado") -> prestadoExit()
-            bp().getBoolean("prestado", false) && (ideaM != null || has("que tengo", "agenda", "calendario", "notificaciones", "avisos", "botones", "ideas", "whatsapp", "chat", "mensaje", "llama", "marca")) -> "Eso está bloqueado en modo prestado"
-            !bp().getBoolean("prestado", false) && has("modo prestado", "voy a prestar", "presta el telefono", "prestar el telefono") -> prestadoOn()
+            ideaM != null -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
             // ---- cadenas, recordatorios, repaso, perfiles ----
             Regex("^(recuerdame|recordame|avisame)\\b").containsMatchIn(t) -> remind(t, raw)
             Regex("^(repasa|repasame|repaso de|repaso|hazme preguntas de|hazme preguntas sobre|tomame la leccion de|quiz de|examen de)\\s+").containsMatchIn(t) -> quiz(t.replace(Regex("^(repasa|repasame|repaso de|repaso|hazme preguntas de|hazme preguntas sobre|tomame la leccion de|quiz de|examen de)\\s+(de\\s+|sobre\\s+)?"), "").trim())
             Regex("^(este|esta|esto) es\\b").containsMatchIn(t) && has("universidad", "uni ", "casa", "gimnasio", "gym") -> learnWifi(if (has("universidad", "uni ")) "universidad" else if (has("gimnasio", "gym")) "gimnasio" else "casa")
+            Regex("\\b(wifi|red)\\s+(actual\\s+)?(es|se llama)\\s+").containsMatchIn(t) || Regex("^(este|esta) wifi es\\b").containsMatchIn(t) -> {
+                val nm = t.replace(Regex("^.*?\\b(es|se llama)\\s+(el\\s+|la\\s+|de\\s+|mi\\s+)*"), "").trim()
+                when {
+                    Regex("universidad|uni$|uniandes|clase").containsMatchIn(nm) -> learnWifi("universidad")
+                    Regex("casa|hogar").containsMatchIn(nm) -> learnWifi("casa")
+                    Regex("gym|gimnasio").containsMatchIn(nm) -> learnWifi("gimnasio")
+                    else -> "No tengo un perfil llamado «$nm». Los perfiles son universidad, casa y gimnasio"
+                }
+            }
             has("olvida este wifi", "olvida esta red") -> { val sd = wifiSsid(); if (sd == null) "No veo un wifi conectado" else { val m = JSONObject(bp().getString("wifis", "{}") ?: "{}"); m.remove(sd); bp().edit().putString("wifis", m.toString()).apply(); "Olvidé «$sd»" } }
             has("voy a estudiar", "a estudiar", "modo estudio") -> chain("estudiar")
             has("voy al gym", "voy al gimnasio", "vamos al gym", "hora del gym") -> chain("gym")
             Regex("^(salgo|ya salgo|voy a salir|ya me voy|me voy)$").containsMatchIn(t) -> chain("salgo")
-            Regex("^(buenos dias|buenas tardes|buenas|resumen|dame el resumen|resumen del dia|que hay para hoy)$").containsMatchIn(t) -> daySummary()
+            Regex("^(buenos dias|buenas tardes|buenas|resumen|dame el resumen|resumen del dia|que hay para hoy)( jarvis)?$").containsMatchIn(t) || Regex("^(buenos dias|buenas)\\b").containsMatchIn(t) && t.split(" ").size <= 4 && !has("noches") -> {
+                if (Actions.isNight(this) && has("buenos dias", "buenas")) Actions.dia(this)
+                daySummary()
+            }
             // ---- manos por app (WhatsApp, Truecaller, Notas, Brave): se guían por el nombre de los botones ----
             Regex("^(que botones ves|que ves en pantalla|botones de esta pantalla)").containsMatchIn(t) -> acc { val l = it.buttonLabels(); if (l.isEmpty()) "No veo botones con nombre" else "Veo: " + l.joinToString(", ") }
             Regex("^(envia|enviar|enviado|enviala|envialo|manda el mensaje|mandalo|mandala|dale a enviar)$").containsMatchIn(t) -> acc { if (it.clickAny("enviar", "send")) "Enviado" else "No veo el botón de enviar" }
@@ -716,7 +703,7 @@ class MainActivity : Activity() {
             has("habla mas rapido", "mas rapido", "habla rapido") && has("habla", "voz", "rapido") -> setRate(0.15f)
             has("habla mas despacio", "mas despacio", "mas lento", "habla lento") -> setRate(-0.15f)
             has("modo noche", "a dormir", "buenas noches", "voy a dormir", "me duermo", "hora de dormir") -> act({ Actions.noche(it) }, "Modo noche activado. " + nextEventText() + ". " + nextAlarmText())
-            has("modo dia", "buenos dias", "ya desperte", "me desperte", "despierta") -> act({ Actions.dia(it) }, "Modo día activado")
+            has("modo dia", "ya desperte", "me desperte", "despierta") -> act({ Actions.dia(it) }, "Modo día activado")
             has("linterna", "flash", "lampara", "luz del celular", "alumbra", "ilumina") -> try {
                 val cm = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
                 val id = cm.cameraIdList.first { cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
@@ -865,7 +852,6 @@ class MainActivity : Activity() {
         }
         val r = try { runCommand(t) } catch (e: Exception) { "No pude hacerlo" }
         if (r != "__ASK__") { deliver(t, r); return }
-        if (bp().getBoolean("prestado", false)) { deliver(t, "Eso está bloqueado en modo prestado"); return }
         val key = getSharedPreferences("brain", MODE_PRIVATE).getString("gk", "") ?: ""
         if (key.isEmpty()) { runOnUiThread { keyDialog() }; deliver(t, "Para conversar necesito tu clave gratuita de Gemini", false); return }
         js("window.onThink&&onThink(${q(t)})")
@@ -890,7 +876,7 @@ class MainActivity : Activity() {
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
                 "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
-                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; envía; escribe TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; qué botones ves; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio; modo prestado. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
+                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; envía; escribe TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; qué botones ves; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
             try {
@@ -1061,12 +1047,6 @@ class MainActivity : Activity() {
         fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
 
         private var torchOn = false
-        @JavascriptInterface
-        fun prestado(): Boolean = bp().getBoolean("prestado", false)
-
-        @JavascriptInterface
-        fun presExit() { runOnUiThread { prestadoExit() } }
-
         @JavascriptInterface
         fun listen() { runOnUiThread { followN = 0; quietNext = false; followUp = false; startListen() } }
 
