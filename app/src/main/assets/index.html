@@ -63,7 +63,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 @keyframes sweep{0%{top:-240px;opacity:0}6%{opacity:1}55%{top:2400px;opacity:1}56%,100%{top:2400px;opacity:0}}
 </style></head><body>
 <div id="stage">
- <div class="lift"></div><div class="holo"></div><div class="sweep"></div>
+ <div class="lift"></div><div class="holo"></div>
  <div class="abs top" id="topbar"><i></i><span id="date">LUNES · 21 DICIEMBRE</span><i></i></div>
  <div class="abs sub" id="status"><b>◆</b> …</div>
 
@@ -227,7 +227,9 @@ refreshAll();setInterval(tickClock,5000);setInterval(refreshAll,60000);
 (function(){
  const L=[['.top,.sub',4],['.tag',8],['.lead',8],['.w',12],['.greet',14],['#clock',22],['.agbd,.agin,.agenda',10],['.voice',12],['.dock',16]];
  const items=[];let n=0;
- L.forEach(([sel,d])=>document.querySelectorAll('#stage '+sel).forEach(el=>{items.push({el,d,ph:(n++)*1.7,fl:sel!=='.lead'&&sel!=='.top,.sub'?4.5:0})}));
+ L.forEach(([sel,d],gi)=>{let k=0;document.querySelectorAll('#stage '+sel).forEach(el=>{
+  const lead=sel==='.lead',ph=lead?k*1.7+8*1.7*0:(sel==='.tag'?k*1.7:(n++)*1.7+20);
+  items.push({el,d,ph:lead?k*1.7:ph,fl:sel==='.top,.sub'?3:4.5});k++})});
  let tx=0,ty=0,cx=0,cy=0,bx=null,by=null,has=false;
  addEventListener('deviceorientation',e=>{if(e.gamma==null)return;has=true;
   if(bx===null){bx=e.gamma;by=e.beta}
