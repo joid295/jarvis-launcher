@@ -11,9 +11,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 class JarvisAccess : AccessibilityService() {
     companion object { @Volatile var inst: JarvisAccess? = null }
 
-    override fun onServiceConnected() { inst = this }
+    override fun onServiceConnected() { inst = this; BankGuard.start(this) }
     override fun onUnbind(intent: Intent?): Boolean { inst = null; return super.onUnbind(intent) }
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) { if (e != null && BankGuard.isBank(e.packageName?.toString())) BankGuard.bankOpened(this) }
     override fun onInterrupt() {}
 
     fun act(a: Int) = performGlobalAction(a)

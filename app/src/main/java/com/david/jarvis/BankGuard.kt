@@ -1,0 +1,78 @@
+package com.david.jarvis
+
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.HandlerThread
+import android.provider.Settings
+
+/** Apaga la accesibilidad de Jarvis mientras el banco está abierto y la vuelve a encender al salir. No lee nada de la pantalla del banco. */
+object BankGuard {
+    private const val SVC = "com.david.jarvis/com.david.jarvis.JarvisAccess"
+    private val PKGS = listOf("pichincha")
+    private var h: Handler? = null
+    @Volatile private var off = false
+    private var ctx: Context? = null
+
+    fun isBank(pkg: String?) = pkg != null && PKGS.any { pkg.lowercase().contains(it) }
+    fun granted(c: Context) = c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED
+
+    private fun list(c: Context) = (Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").split(":").filter { it.isNotBlank() }
+
+    /** Llamado cuando se detecta el banco en primer plano. */
+    fun bankOpened(c: Context) {
+        ctx = c.applicationContext
+        if (off || !granted(c)) return
+        try {
+            val l = list(c).filter { it != SVC }
+            Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, l.joinToString(":"))
+            off = true
+            c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putBoolean("bankOff", true).apply()
+            start(c)
+        } catch (_: Exception) {}
+    }
+
+    private fun restore(c: Context) {
+        if (!granted(c)) return
+        try {
+            val l = list(c)
+            if (!l.contains(SVC)) Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (l + SVC).joinToString(":"))
+            Settings.Secure.putInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        } catch (_: Exception) {}
+        off = false
+        c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putBoolean("bankOff", false).apply()
+    }
+
+    /** Si el teléfono se reinició o Jarvis murió con la accesibilidad apagada, la devuelve. */
+    fun start(c: Context) {
+        ctx = c.applicationContext
+        if (c.getSharedPreferences("act", Context.MODE_PRIVATE).getBoolean("bankOff", false)) off = true
+        if (h == null) { val t = HandlerThread("bankguard"); t.start(); h = Handler(t.looper) }
+        h!!.removeCallbacksAndMessages(null)
+        h!!.post(object : Runnable { override fun run() { tick(); h?.postDelayed(this, if (off) 1500 else 20000) } })
+    }
+
+    private fun foreground(c: Context): String? {
+        return try {
+            val um = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val now = System.currentTimeMillis()
+            val ev = um.queryEvents(now - 15000, now); val e = UsageEvents.Event(); var last: String? = null
+            while (ev.hasNextEvent()) { ev.getNextEvent(e); if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED || e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) last = e.packageName }
+            last
+        } catch (_: Exception) { null }
+    }
+
+    private fun tick() {
+        val c = ctx ?: return
+        if (off) {
+            val f = foreground(c)
+            // si no hay evento nuevo en 15 s, se asume que sigue la última app; solo se restaura al ver otra app
+            if (f != null && !isBank(f)) restore(c)
+        } else {
+            val f = foreground(c)
+            if (isBank(f)) bankOpened(c)
+        }
+    }
+}

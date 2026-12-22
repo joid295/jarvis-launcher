@@ -122,6 +122,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        BankGuard.start(this)
         hideStatusBar()
         visible = true; resumedNow = true
         try { web.onResume(); web.resumeTimers() } catch (_: Exception) {}

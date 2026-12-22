@@ -25,6 +25,6 @@ class NotifService : NotificationListenerService() {
             } catch (e: Exception) { -1 }
         }
     }
-    override fun onListenerConnected() { inst = this }
+    override fun onListenerConnected() { inst = this; BankGuard.start(this) }
     override fun onListenerDisconnected() { inst = null }
 }
