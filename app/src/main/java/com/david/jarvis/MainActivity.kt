@@ -420,9 +420,9 @@ class MainActivity : Activity() {
         val contents = org.json.JSONArray()
         chat.forEach { (role, tx) -> contents.put(JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", tx)))) }
         val body = JSONObject().put("contents", contents)
-            .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 220))
+            .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
-                "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano formal, sereno y con ingenio seco, como el Jarvis de las películas: lo llamas «señor» o por su nombre, nunca eres efusivo. Respuestas MUY breves: una o dos frases, máximo 35 palabras, porque se leen en voz alta. Solo si David pide explicar o profundizar, hasta unas 90 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. Solo puedes conversar y las órdenes que Jarvis ya ejecuta en el teléfono; si pide otra acción, dilo en una frase."))))
+                "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano formal, sereno y con ingenio seco, como el Jarvis de las películas: lo llamas «señor» o por su nombre, nunca eres efusivo. Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta. Solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. Solo puedes conversar y las órdenes que Jarvis ya ejecuta en el teléfono; si pide otra acción, dilo en una frase."))))
         var last = "sin conexión"
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
             try {
