@@ -238,6 +238,18 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun navInset(): Int = try {
+            window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
+        } catch (e: Exception) { 0 }
+
+        @JavascriptInterface
+        fun appInfo(pkg: String) {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {}
+        }
+
+        @JavascriptInterface
         fun nextEvent(): String {
             val o = JSONObject()
             if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {

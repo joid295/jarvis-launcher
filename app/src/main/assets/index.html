@@ -39,18 +39,20 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
 .chip{flex:none;height:62px;padding:0 22px;display:flex;align-items:center;gap:10px;font-size:26px;letter-spacing:.2em;font-weight:700;color:#FFD27A;border:2px solid #C98A1A;background:rgba(255,176,32,.14);clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}
 .chip:active{background:rgba(255,176,32,.4)}
-.dock{position:absolute;left:84px;right:84px;bottom:180px;display:flex;justify-content:space-between}
+.dock{position:absolute;left:84px;right:84px;bottom:calc(var(--nav,0px) + 126px);display:flex;justify-content:space-between}
 .ic{width:176px;text-align:center;font-size:25px;letter-spacing:.2em;padding-left:.2em;color:#A7E3F0;font-weight:700}.ic .hx{width:160px;height:160px;margin:0 auto 4px}.ic svg{width:160px;height:160px;display:block}
 .ic:active .hx{opacity:.6}
 /* cajón */
-#drawer{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(3,8,12,.97);transform:translateY(100%);transition:transform .22s ease-out;z-index:10;display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top,0px) + 28px)}
+#drawer{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(3,8,12,.97);transform:translateY(100%);transition:transform .22s ease-out;z-index:10;display:flex;flex-direction:column;padding-top:40px}
 #drawer.open{transform:translateY(0)}
 #dhead{display:flex;gap:14px;padding:0 16px 12px;align-items:center}
 #q{flex:1;height:46px;background:rgba(40,130,155,.16);border:1.5px solid #2C8CA5;color:#E8FAFF;font:400 17px Q;letter-spacing:.08em;padding:0 14px;outline:none;user-select:text;-webkit-user-select:text}
 #q::placeholder{color:#5FB2C6}
 #dx{width:46px;height:46px;border:1.5px solid #2C8CA5;color:#8FD3E3;font:700 22px Q;display:flex;align-items:center;justify-content:center}
-#grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:18px 4px;padding:10px 10px 90px;align-content:start}
-.app{text-align:center;font-size:12px;letter-spacing:.06em;color:#CFEFF5;padding:4px 2px}.app img{width:52px;height:52px;display:block;margin:0 auto 6px;border-radius:12px;background:rgba(40,130,155,.12)}
+#grid{flex:1;overflow-y:auto;overflow-x:hidden;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 2px;padding:10px 26px 120px 8px;align-content:start}
+#rail{position:absolute;right:0;top:120px;bottom:90px;width:22px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;font-size:11px;color:#5FB2C6;z-index:3;touch-action:none}
+#rail span{padding:0 4px}
+.app{min-width:0;text-align:center;font-size:12px;letter-spacing:.06em;color:#CFEFF5;padding:4px 2px}.app img{width:52px;height:52px;display:block;margin:0 auto 6px;border-radius:12px;background:rgba(40,130,155,.12)}
 .app span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .app:active{opacity:.5}
 
@@ -62,12 +64,12 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .sweep{position:absolute;left:0;right:0;height:240px;top:-240px;pointer-events:none;z-index:5;background:linear-gradient(180deg,transparent,rgba(92,200,224,.10) 70%,rgba(160,235,250,.22) 98%,transparent);animation:sweep 9s linear infinite}
 @keyframes sweep{0%{top:-240px;opacity:0}6%{opacity:1}55%{top:2400px;opacity:1}56%,100%{top:2400px;opacity:0}}
 
-.brow{position:absolute;left:60px;right:60px;top:2262px;height:84px;display:flex;gap:18px}
+.brow{position:absolute;left:60px;right:60px;bottom:calc(var(--nav,0px) + 18px);height:84px;display:flex;gap:18px}
 .bchip{height:84px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:26px;letter-spacing:.22em;padding-left:.22em;font-weight:700;color:#A7E3F0;white-space:nowrap;overflow:hidden}
 .bchip.on{color:#FFD27A;background:linear-gradient(135deg,rgba(255,176,32,.30),rgba(20,12,4,.75));border-color:#C98A1A}
 .bchip:active{opacity:.6}
 #bmid{flex:1;min-width:0}#bmid span{overflow:hidden;text-overflow:ellipsis;max-width:520px}
-.ver{position:absolute;left:0;right:0;top:2356px;text-align:center;font-size:17px;letter-spacing:.3em;padding-left:.3em;color:#2C8CA5;opacity:.7}
+.ver{position:absolute;left:44px;top:92px;font-size:20px;letter-spacing:.2em;color:#2C8CA5;opacity:.75}
 .hx{position:relative}.hx img{position:absolute;left:47px;top:47px;width:66px;height:66px;border-radius:15px}
 #status{cursor:pointer}
 </style></head><body>
@@ -109,20 +111,22 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 
 <div id="drawer">
  <div id="dhead"><input id="q" placeholder="BUSCAR APP" autocomplete="off"><div id="dx">✕</div></div>
- <div id="grid"></div>
+ <div id="grid"></div><div id="rail"></div>
 </div>
 
 <script>
 // ---------- utilidades ----------
 const T='#5CC8E0',D='#124A5A',L='#2C8CA5',A='#FFB020',W='#F2FCFF';
 const stage=document.getElementById('stage');
-function fit(){const s=innerWidth/1080;stage.style.transform='scale('+s+')';stage.style.height=(innerHeight/s)+'px'}
+const TSH=50;
+function fit(){const s=innerWidth/1080;stage.style.transform='scale('+s+')';stage.style.top=(-TSH*s)+'px';stage.style.height=(innerHeight/s+TSH)+'px';
+ let n=0;try{n=+(window.Jarvis?Jarvis.navInset():(window.__mockNav||0))||0}catch(e){}stage.style.setProperty('--nav',(n/(devicePixelRatio*s)).toFixed(0)+'px')}
 addEventListener('resize',fit);fit();
 const GB=1024*1024*1024;
 const mock={info:()=>JSON.stringify({storageTotal:512*GB*0.93,storageFree:422*GB,ramTotal:7.6*GB,net:'wifi',battery:60}),
  nextEvent:()=>JSON.stringify({perm:true,today:1,event:{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false}}),
  apps:()=>JSON.stringify(['Calculadora','Calendario','Cámara','Chrome','Claude','Contactos','Galería','Mensajes','Reloj','Teléfono','TikTok','WhatsApp','YouTube Music'].map(n=>({name:n,pkg:'x.'+n}))),
- icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{}};
+ icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{},navInset:()=>126,appInfo:()=>{}};
 const B=window.Jarvis||mock;
 function call(n,...a){try{return B[n](...a)}catch(e){return null}}
 function pt(cx,cy,r,deg){const a=deg*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]}
@@ -210,7 +214,7 @@ function renderNotifs(){let o={};try{o=JSON.parse(call('notifs')||'{}')}catch(e)
  else{window.__needNotif=false;el.style.color=o.count>0?'#FFC04D':'#5FB2C6';el.textContent=o.count<0?'AVISOS CONECTANDO…':o.count===0?'SIN AVISOS PENDIENTES':o.count+(o.count==1?' AVISO PENDIENTE':' AVISOS PENDIENTES')}}
 document.getElementById('notif').addEventListener('click',()=>{if(window.__needNotif)call('requestNotifs')});
 setInterval(()=>{if(!document.hidden)renderNotifs()},15000);
-function refreshAll(){renderNotifs();tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
+function refreshAll(){fit();renderNotifs();tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
 window.refreshAll=refreshAll;
 
 // ---------- dock y barra ----------
@@ -243,8 +247,12 @@ const drawer=document.getElementById('drawer'),grid=document.getElementById('gri
 let appsList=null;
 function buildGrid(filter){grid.innerHTML='';const f=(filter||'').toLowerCase();
  if(pickSlot!==null&&!f){const r=document.createElement('div');r.className='app';r.style.gridColumn='1/-1';r.innerHTML='<span style="color:#FFC04D;font-size:14px;letter-spacing:.12em;padding:8px">↺ RESTABLECER ESTE ACCESO</span>';r.onclick=()=>{const D=loadDock(),def=['phone','tiktok','camera','notes'];D[pickSlot]=def[pickSlot];saveDock(D);pickSlot=null;closeDrawer();renderDock()};grid.appendChild(r)}
- (appsList||[]).filter(a=>!f||a.name.toLowerCase().includes(f)).forEach(a=>{const d=document.createElement('div');d.className='app';d.dataset.pkg=a.pkg;d.innerHTML='<img alt=""><span></span>';d.querySelector('span').textContent=a.name;d.onclick=()=>{if(pickSlot!==null){const D=loadDock();D[pickSlot]={pkg:a.pkg,name:a.name};saveDock(D);pickSlot=null;closeDrawer();renderDock();return}call('launch',a.pkg);closeDrawer()};grid.appendChild(d)});
- loadIcons()}
+ (appsList||[]).filter(a=>!f||a.name.toLowerCase().includes(f)).forEach(a=>{const d=document.createElement('div');d.className='app';d.dataset.pkg=a.pkg;d.dataset.l=(a.name[0]||'#').toUpperCase().replace(/[^A-Z]/,'#');d.innerHTML='<img alt=""><span></span>';d.querySelector('span').textContent=a.name;let lt=null,lf=false;d.addEventListener('touchstart',()=>{lf=false;lt=setTimeout(()=>{lf=true;if(navigator.vibrate)navigator.vibrate(40);call('appInfo',a.pkg)},650)},{passive:true});['touchend','touchmove','touchcancel'].forEach(t=>d.addEventListener(t,()=>clearTimeout(lt),{passive:true}));
+  d.onclick=()=>{if(lf){lf=false;return}if(pickSlot!==null){const D=loadDock();D[pickSlot]={pkg:a.pkg,name:a.name};saveDock(D);pickSlot=null;closeDrawer();renderDock();return}call('launch',a.pkg);closeDrawer()};grid.appendChild(d)});
+ buildRail();loadIcons()}
+function buildRail(){const r=document.getElementById('rail');const ls=[...new Set([...grid.querySelectorAll('.app[data-l]')].map(e=>e.dataset.l))];r.innerHTML='';r.style.display=ls.length>1&&!q.value?'flex':'none';ls.forEach(l=>{const e=document.createElement('span');e.textContent=l;r.appendChild(e)})}
+function railGo(y){const r=document.getElementById('rail'),sp=[...r.children];if(!sp.length)return;const b=r.getBoundingClientRect();const i=Math.max(0,Math.min(sp.length-1,Math.floor((y-b.top)/b.height*sp.length)));const t=grid.querySelector('.app[data-l="'+sp[i].textContent+'"]');if(t)grid.scrollTop=t.offsetTop-grid.offsetTop-6}
+(function(){const r=document.getElementById('rail');['touchstart','touchmove'].forEach(t=>r.addEventListener(t,e=>{railGo(e.touches[0].clientY);e.preventDefault()},{passive:false}))})();
 function loadIcons(){const imgs=[...grid.querySelectorAll('.app')];let i=0;(function next(){const end=Math.min(i+6,imgs.length);for(;i<end;i++){const el=imgs[i],p=el.dataset.pkg;if(!iconCache[p])iconCache[p]=call('icon',p)||'';el.querySelector('img').src=iconCache[p]}if(i<imgs.length)setTimeout(next,0)})()}
 function openDrawer(){q.placeholder=pickSlot!==null?'ELEGIR APP PARA EL DOCK':'BUSCAR APP';if(!appsList){try{appsList=JSON.parse(call('apps')||'[]')}catch(e){appsList=[]}}q.value='';buildGrid('');drawer.classList.add('open')}
 function closeDrawer(){pickSlot=null;q.placeholder='BUSCAR APP';drawer.classList.remove('open');q.blur();grid.scrollTop=0}
