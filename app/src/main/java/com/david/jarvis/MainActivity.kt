@@ -16,6 +16,7 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
@@ -78,6 +79,7 @@ class MainActivity : Activity() {
         }, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         web.loadUrl("file:///android_asset/index.html")
         web.postDelayed({ initTts() }, 2500)
+        web.postDelayed({ batteryWatch(); watchWifi(); onWifiChanged() }, 3500)
         web.postDelayed({ preloadIcons() }, 800)
     }
 
@@ -193,6 +195,221 @@ class MainActivity : Activity() {
         return "Enfoque terminado"
     }
 
+
+    // ---------- rutinas, repaso, perfiles por wifi, modo prestado, batería ----------
+    private var askTtl = 45000L
+    private var askRaw = false
+    private var lowAlerted = false
+    private var lastSsid: String? = ""
+
+    private fun nextAlarmText(): String {
+        val a = (getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).nextAlarmClock ?: return "No tienes alarma puesta"
+        return "Tu próxima alarma es " + java.text.SimpleDateFormat("EEEE 'a las' HH:mm", java.util.Locale("es")).format(java.util.Date(a.triggerTime))
+    }
+    private fun nextEventText(): String = try {
+        val o = JSONObject(Bridge().nextEvent())
+        if (!o.optBoolean("perm") || !o.has("event")) "" else {
+            val e = o.getJSONObject("event")
+            val h = if (e.optBoolean("allDay")) "todo el día" else java.text.SimpleDateFormat("EEEE d 'a las' HH:mm", java.util.Locale("es")).format(java.util.Date(e.getLong("begin")))
+            "Próximo evento: " + e.getString("title") + ", " + h
+        }
+    } catch (e: Exception) { "" }
+    private fun batteryPct(): Int {
+        val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); val l = b?.getIntExtra("level", -1) ?: -1; val sc = b?.getIntExtra("scale", 100) ?: 100
+        return if (l < 0) -1 else l * 100 / sc
+    }
+    private fun daySummary(): String {
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val g = if (h < 12) "Buenos días, David" else if (h < 19) "Buenas tardes, David" else "Buenas noches, David"
+        val n = NotifService.count()
+        return listOf(g, if (n > 0) "$n avisos pendientes" else "", nextEventText(), nextAlarmText(), batteryPct().let { if (it in 0..100) "Batería al $it por ciento" else "" }).filter { it.isNotEmpty() }.joinToString(". ")
+    }
+    private fun notesPkg() = dockCandidates("notes").firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+
+    /** Una frase, varias acciones. */
+    private fun chain(kind: String): String {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        return when (kind) {
+            "estudiar" -> {
+                val r = setFocus(true); val pk = notesPkg()
+                if (pk != null && r.startsWith("Enfoque")) web.postDelayed({ launchPkg(pk) }, 2800)
+                r + (if (pk != null) ". Abro tus apuntes" else "") + ". La racha cuenta sola con tus apps de estudio. " + nextEventText()
+            }
+            "gym" -> {
+                am.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                web.postDelayed({ openUrl("https://music.youtube.com", "com.brave.browser") }, 2200)
+                "Gimnasio: solo llamadas importantes y abro tu música. La racha cuenta sola con tu app de gimnasio"
+            }
+            "salgo" -> {
+                am.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                if (bp().getBoolean("focusOn", false)) setFocus(false)
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, (am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 0.5).toInt(), 0)
+                "Volumen arriba y sin enfoque. " + nextEventText().ifEmpty { "Que te vaya bien" }
+            }
+            else -> ""
+        }
+    }
+
+    // ---- recordatorios por voz ----
+    private fun remind(t: String, raw: String): String {
+        val body0 = t.replace(Regex("^(recuerdame|recordame|avisame)\\s+(que\\s+)?"), "")
+        val m = Regex("\\ba las?\\s+(\\d{1,2})(?::(\\d{2}))?(\\s+y\\s+(media|cuarto))?").find(body0)
+        val msg = (if (m != null) body0.substring(0, m.range.first) else body0).trim().replaceFirstChar { it.uppercase() }
+        if (msg.isEmpty()) return "¿Qué te recuerdo?"
+        if (m == null) { addIdea("Recordar: $msg"); return "No dijiste hora; lo guardé como idea" }
+        var h = m.groupValues[1].toInt(); var mi = m.groupValues[2].toIntOrNull() ?: 0
+        if (m.groupValues[4] == "media") mi = 30 else if (m.groupValues[4] == "cuarto") mi = 15
+        if (Regex("tarde|noche").containsMatchIn(body0) && h < 12) h += 12
+        if (h > 23) return "Hora inválida"
+        startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR, h).putExtra(android.provider.AlarmClock.EXTRA_MINUTES, mi)
+            .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, msg).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Te aviso a las %d:%02d: %s".format(h, mi, msg)
+    }
+
+    // ---- repaso oral con Gemini ----
+    private fun gemOnce(key: String, system: String, user: String): String {
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", user)))))
+            .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 220))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+        for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash")) {
+            try {
+                val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 20000; c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                if (c.responseCode == 200) {
+                    val parts = JSONObject(c.inputStream.bufferedReader().readText()).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                    val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+                    val a = sb.toString().replace(Regex("[*_#`]"), "").trim(); if (a.isNotEmpty()) return a
+                }
+            } catch (_: Exception) {}
+        }
+        return ""
+    }
+    private fun quiz(topic: String): String {
+        val key = bp().getString("gk", "") ?: ""
+        if (key.isEmpty()) { runOnUiThread { keyDialog() }; return "Para repasar necesito tu clave de Gemini" }
+        js("window.onThink&&onThink('')")
+        quizStep(key, topic, "", "")
+        return "__QUIET__"
+    }
+    private fun quizStep(key: String, topic: String, lastQ: String, lastA: String) {
+        Thread {
+            val sys = "Eres un tutor oral de Odontología (UNIANDES, Ecuador). Tema: $topic. Español, sin markdown, se leerá en voz alta. " +
+                if (lastQ.isEmpty()) "Haz UNA pregunta corta (máximo 25 palabras) sobre lo que más suelen preguntar en exámenes. No des la respuesta."
+                else "El estudiante respondió. Di en una frase si está correcto, incorrecto o incompleto, da la respuesta ideal en máximo 25 palabras y luego haz UNA pregunta nueva y distinta (máximo 25 palabras)."
+            val r = gemOnce(key, sys, if (lastQ.isEmpty()) "Empieza." else "Pregunta: $lastQ\nRespuesta del estudiante: $lastA")
+            if (r.isEmpty()) { deliver(lastA.ifEmpty { "Repaso de $topic" }, "No pude contactar a Gemini"); return@Thread }
+            val nq = r.substringAfterLast(". ", r)
+            askState = { a ->
+                if (Regex("\\b(terminar|termina|basta|salir|ya no|detente|suficiente|paremos)\\b").containsMatchIn(norm(a))) "Listo, repaso terminado"
+                else { quizStep(key, topic, nq, a); "__QUIET__" }
+            }
+            askAt = System.currentTimeMillis(); askTtl = 150000L; askRaw = true; followUp = true
+            deliver(lastA.ifEmpty { "Repaso de $topic" }, r)
+        }.start()
+    }
+
+    // ---- perfiles por wifi ----
+    private fun wifiSsid(): String? {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+        @Suppress("DEPRECATION")
+        val s = (applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo?.ssid?.trim('"') ?: return null
+        return if (s.isEmpty() || s == "<unknown ssid>") null else s
+    }
+    private fun learnWifi(profile: String): String {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 14); return "Permite la ubicación: solo la uso para leer el nombre del wifi. Luego repite la orden"
+        }
+        val s = wifiSsid() ?: return "No veo un wifi conectado, o tiene la ubicación apagada"
+        val m = JSONObject(bp().getString("wifis", "{}") ?: "{}"); m.put(s, profile); bp().edit().putString("wifis", m.toString()).apply()
+        lastSsid = ""; onWifiChanged()
+        return "Guardado: «$s» es $profile"
+    }
+    private fun onWifiChanged() {
+        val s = wifiSsid(); if (s == lastSsid) return
+        val prev = lastSsid; lastSsid = s
+        val m = JSONObject(bp().getString("wifis", "{}") ?: "{}")
+        val newP = if (s != null && m.has(s)) m.getString(s) else ""
+        val oldP = if (prev != null && m.has(prev)) m.getString(prev) else ""
+        if (newP == oldP) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (oldP == "universidad" && bp().getBoolean("profFocus", false)) { setFocus(false); bp().edit().putBoolean("profFocus", false).apply() }
+        if (oldP == "gimnasio" && nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        when (newP) {
+            "universidad" -> { if (!bp().getBoolean("focusOn", false)) { setFocus(true); bp().edit().putBoolean("profFocus", true).apply() }; Toast.makeText(this, "Perfil universidad: enfoque", Toast.LENGTH_SHORT).show() }
+            "casa" -> { am.ringerMode = AudioManager.RINGER_MODE_NORMAL; Toast.makeText(this, "Perfil casa", Toast.LENGTH_SHORT).show() }
+            "gimnasio" -> { if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY); Toast.makeText(this, "Perfil gimnasio", Toast.LENGTH_SHORT).show() }
+        }
+    }
+    private fun watchWifi() {
+        try {
+            (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(n: android.net.Network) { runOnUiThread { web.postDelayed({ onWifiChanged() }, 800) } }
+                override fun onLost(n: android.net.Network) { runOnUiThread { web.postDelayed({ onWifiChanged() }, 800) } }
+            })
+        } catch (_: Exception) {}
+    }
+
+    // ---- modo prestado ----
+    private fun pinHash(p: String) = java.security.MessageDigest.getInstance("SHA-256").digest(("jarvis|$p").toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun pinDialog(title: String, onOk: (String) -> Unit) {
+        runOnUiThread {
+            val et = android.widget.EditText(this); et.hint = "PIN"; et.setSingleLine(true)
+            et.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            android.app.AlertDialog.Builder(this).setTitle(title).setView(et).setCancelable(true)
+                .setPositiveButton("Aceptar") { _, _ -> onOk(et.text.toString().trim()) }.setNegativeButton("Cancelar", null).show()
+        }
+    }
+    private fun setPrestado(on: Boolean) { bp().edit().putBoolean("prestado", on).apply(); js("window.onPrestado&&onPrestado($on)") }
+    private fun prestadoOn(): String {
+        if ((bp().getString("pin", "") ?: "").isEmpty()) {
+            pinDialog("Crea un PIN de 4 a 8 dígitos para salir del modo prestado") { p -> if (p.length in 4..8) { bp().edit().putString("pin", pinHash(p)).apply(); setPrestado(true) } else Toast.makeText(this, "PIN muy corto", Toast.LENGTH_SHORT).show() }
+            return "Crea tu PIN en la ventana y entro al modo prestado"
+        }
+        setPrestado(true); return "Modo prestado activado. Para salir hace falta tu PIN"
+    }
+    private fun prestadoExit(): String {
+        pinDialog("PIN para salir del modo prestado") { p -> if (pinHash(p) == bp().getString("pin", "")) { setPrestado(false); speak("Bienvenido de vuelta, David") } else Toast.makeText(this, "PIN incorrecto", Toast.LENGTH_SHORT).show() }
+        return "__QUIET__"
+    }
+
+    // ---- batería y cargador ----
+    private fun batteryWatch() {
+        registerReceiver(object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val pct = i.getIntExtra("level", -1) * 100 / i.getIntExtra("scale", 100); val chg = i.getIntExtra("plugged", 0) != 0
+                if (chg || pct > 25) lowAlerted = false
+                else if (pct in 0..20 && !lowAlerted) {
+                    lowAlerted = true
+                    Toast.makeText(c, "Batería al $pct%", Toast.LENGTH_LONG).show()
+                    if (resumedNow) speak("David, la batería está al $pct por ciento. Conecta el cargador")
+                    try {
+                        val nmg = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                        nmg.createNotificationChannel(android.app.NotificationChannel("jarvis", "Avisos de Jarvis", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+                        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED)
+                            nmg.notify(7, android.app.Notification.Builder(c, "jarvis").setSmallIcon(android.R.drawable.ic_lock_idle_low_battery).setContentTitle("Batería al $pct%").setContentText("Conecta el cargador").build())
+                    } catch (_: Exception) {}
+                }
+            }
+        }, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        registerReceiver(object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                if ((h >= 22 || h <= 4) && Actions.autoOn(c) && !Actions.isNight(c) && Actions.noche(c)) {
+                    Toast.makeText(c, "Modo noche", Toast.LENGTH_SHORT).show()
+                    if (resumedNow) speak("Modo noche activado. " + nextEventText() + ". " + nextAlarmText())
+                }
+            }
+        }, IntentFilter(Intent.ACTION_POWER_CONNECTED), Context.RECEIVER_NOT_EXPORTED)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED && !bp().getBoolean("askedNotif", false)) {
+            bp().edit().putBoolean("askedNotif", true).apply(); web.postDelayed({ requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 13) }, 9000)
+        }
+    }
+
     private fun launchPkg(pkg: String) { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     private fun openUrl(url: String, pkg: String) {
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -222,7 +439,7 @@ class MainActivity : Activity() {
     private var quietNext = false
     private var resumedNow = false
 
-    private fun ask(q: String, h: (String) -> String): String { askState = h; askAt = System.currentTimeMillis(); followUp = true; return q }
+    private fun ask(q: String, h: (String) -> String): String { askTtl = 45000L; askRaw = false; askState = h; askAt = System.currentTimeMillis(); followUp = true; return q }
     private fun yes(a: String) = Regex("\\b(si|claro|dale|ok|okay|okey|llama|llamalo|llamala|hazlo|confirmo|afirmativo|por favor|ya|yes|adelante|correcto|exacto)\\b").containsMatchIn(norm(a))
     private fun nope(a: String) = Regex("\\b(no|cancela|cancelar|nada|dejalo|olvidalo|mejor no|negativo)\\b").containsMatchIn(norm(a))
 
@@ -369,7 +586,20 @@ class MainActivity : Activity() {
         }
         val ideaM = Regex("^\\s*(idea|anota|apunta|nota|guarda la idea)\\b\\s*[:,]?\\s*(.+)", RegexOption.IGNORE_CASE).find(raw)
         return when {
-            ideaM != null -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
+            ideaM != null && !bp().getBoolean("prestado", false) -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
+            // ---- modo prestado ----
+            bp().getBoolean("prestado", false) && has("salir del modo prestado", "termina el modo prestado", "quita el modo prestado", "desactiva el modo prestado") -> prestadoExit()
+            bp().getBoolean("prestado", false) && (ideaM != null || has("que tengo", "agenda", "calendario", "notificaciones", "avisos", "botones", "ideas", "whatsapp", "chat", "mensaje", "llama", "marca")) -> "Eso está bloqueado en modo prestado"
+            !bp().getBoolean("prestado", false) && has("modo prestado", "voy a prestar", "presta el telefono", "prestar el telefono") -> prestadoOn()
+            // ---- cadenas, recordatorios, repaso, perfiles ----
+            Regex("^(recuerdame|recordame|avisame)\\b").containsMatchIn(t) -> remind(t, raw)
+            Regex("^(repasa|repasame|repaso de|repaso|hazme preguntas de|hazme preguntas sobre|tomame la leccion de|quiz de|examen de)\\s+").containsMatchIn(t) -> quiz(t.replace(Regex("^(repasa|repasame|repaso de|repaso|hazme preguntas de|hazme preguntas sobre|tomame la leccion de|quiz de|examen de)\\s+(de\\s+|sobre\\s+)?"), "").trim())
+            Regex("^(este|esta|esto) es\\b").containsMatchIn(t) && has("universidad", "uni ", "casa", "gimnasio", "gym") -> learnWifi(if (has("universidad", "uni ")) "universidad" else if (has("gimnasio", "gym")) "gimnasio" else "casa")
+            has("olvida este wifi", "olvida esta red") -> { val sd = wifiSsid(); if (sd == null) "No veo un wifi conectado" else { val m = JSONObject(bp().getString("wifis", "{}") ?: "{}"); m.remove(sd); bp().edit().putString("wifis", m.toString()).apply(); "Olvidé «$sd»" } }
+            has("voy a estudiar", "a estudiar", "modo estudio") -> chain("estudiar")
+            has("voy al gym", "voy al gimnasio", "vamos al gym", "hora del gym") -> chain("gym")
+            Regex("^(salgo|ya salgo|voy a salir|ya me voy|me voy)$").containsMatchIn(t) -> chain("salgo")
+            Regex("^(buenos dias|buenas tardes|buenas|resumen|dame el resumen|resumen del dia|que hay para hoy)$").containsMatchIn(t) -> daySummary()
             // ---- manos por app (WhatsApp, Truecaller, Notas, Brave): se guían por el nombre de los botones ----
             Regex("^(que botones ves|que ves en pantalla|botones de esta pantalla)").containsMatchIn(t) -> acc { val l = it.buttonLabels(); if (l.isEmpty()) "No veo botones con nombre" else "Veo: " + l.joinToString(", ") }
             Regex("^(envia|enviar|enviado|enviala|envialo|manda el mensaje|mandalo|mandala|dale a enviar)$").containsMatchIn(t) -> acc { if (it.clickAny("enviar", "send")) "Enviado" else "No veo el botón de enviar" }
@@ -485,7 +715,7 @@ class MainActivity : Activity() {
             has("cambiar voz", "cambia la voz", "otra voz", "cambia de voz") -> nextVoice()
             has("habla mas rapido", "mas rapido", "habla rapido") && has("habla", "voz", "rapido") -> setRate(0.15f)
             has("habla mas despacio", "mas despacio", "mas lento", "habla lento") -> setRate(-0.15f)
-            has("modo noche", "a dormir", "buenas noches", "voy a dormir", "me duermo", "hora de dormir") -> act({ Actions.noche(it) }, "Modo noche activado")
+            has("modo noche", "a dormir", "buenas noches", "voy a dormir", "me duermo", "hora de dormir") -> act({ Actions.noche(it) }, "Modo noche activado. " + nextEventText() + ". " + nextAlarmText())
             has("modo dia", "buenos dias", "ya desperte", "me desperte", "despierta") -> act({ Actions.dia(it) }, "Modo día activado")
             has("linterna", "flash", "lampara", "luz del celular", "alumbra", "ilumina") -> try {
                 val cm = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
@@ -613,6 +843,7 @@ class MainActivity : Activity() {
     }
 
     private fun deliver(heard: String, reply: String, say: Boolean = true) {
+        if (reply == "__QUIET__") { followUp = false; js("window.onThink&&onThink(${q(heard)})"); return }
         js("window.onHeard&&onHeard(${q(heard)},true,${q(reply)})")
         if (reply.startsWith("Abriendo") || reply.startsWith("Permite el acceso")) followUp = false
         else if (askState == null && followN >= 2) followUp = false
@@ -625,13 +856,16 @@ class MainActivity : Activity() {
         val st = askState
         if (st != null) {
             askState = null
-            if (System.currentTimeMillis() - askAt < 45000 && !(nope(t) && norm(t).split(" ").size <= 3)) {
+            val ttl = askTtl; val rw = askRaw; askTtl = 45000L; askRaw = false
+            if (System.currentTimeMillis() - askAt < ttl) {
+                if (!rw && nope(t) && norm(t).split(" ").size <= 3) { deliver(t, "Va, lo cancelo"); return }
                 val r = try { st(t) } catch (e: Exception) { "No pude hacerlo" }
                 deliver(t, r); return
-            } else if (System.currentTimeMillis() - askAt < 45000) { deliver(t, "Va, lo cancelo"); return }
+            }
         }
         val r = try { runCommand(t) } catch (e: Exception) { "No pude hacerlo" }
         if (r != "__ASK__") { deliver(t, r); return }
+        if (bp().getBoolean("prestado", false)) { deliver(t, "Eso está bloqueado en modo prestado"); return }
         val key = getSharedPreferences("brain", MODE_PRIVATE).getString("gk", "") ?: ""
         if (key.isEmpty()) { runOnUiThread { keyDialog() }; deliver(t, "Para conversar necesito tu clave gratuita de Gemini", false); return }
         js("window.onThink&&onThink(${q(t)})")
@@ -656,7 +890,7 @@ class MainActivity : Activity() {
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
                 "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
-                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; envía; escribe TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; qué botones ves. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
+                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; envía; escribe TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; qué botones ves; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio; modo prestado. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
             try {
@@ -827,6 +1061,12 @@ class MainActivity : Activity() {
         fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
 
         private var torchOn = false
+        @JavascriptInterface
+        fun prestado(): Boolean = bp().getBoolean("prestado", false)
+
+        @JavascriptInterface
+        fun presExit() { runOnUiThread { prestadoExit() } }
+
         @JavascriptInterface
         fun listen() { runOnUiThread { followN = 0; quietNext = false; followUp = false; startListen() } }
 

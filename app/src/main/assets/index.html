@@ -450,4 +450,13 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
  setInterval(()=>{if(p.classList.contains('open')&&!document.hidden)all()},6000);
 })();
 </script>
+<div id="pres" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#0a0f14;color:#9fb3bd;flex-direction:column;align-items:center;justify-content:center;font-family:sans-serif;text-align:center"><div id="presT" style="font-size:72px;font-weight:200">--:--</div><div id="presD" style="font-size:20px;margin-top:8px;opacity:.7"></div><div style="display:flex;gap:28px;margin-top:70px"><button id="presP" style="background:#16212a;color:#cfe3ea;border:0;padding:16px 26px;border-radius:14px;font-size:18px">Teléfono</button><button id="presC" style="background:#16212a;color:#cfe3ea;border:0;padding:16px 26px;border-radius:14px;font-size:18px">Cámara</button></div></div>
+<script>
+(function(){const o=document.getElementById('pres'),T=document.getElementById('presT'),D=document.getElementById('presD');let tm=null,iv=null;
+ function tick(){const d=new Date();T.textContent=d.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});D.textContent=d.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}
+ window.onPrestado=on=>{o.style.display=on?'flex':'none';clearInterval(iv);if(on){tick();iv=setInterval(tick,15000)}};
+ T.addEventListener('pointerdown',()=>{tm=setTimeout(()=>call('presExit'),900)});['pointerup','pointercancel','pointerleave'].forEach(e=>T.addEventListener(e,()=>clearTimeout(tm)));
+ document.getElementById('presP').onclick=()=>call('launchDock','phone');document.getElementById('presC').onclick=()=>call('launchDock','camera');
+ if(String(call('prestado'))==='true')window.onPrestado(true)})();
+</script>
 </body></html>
