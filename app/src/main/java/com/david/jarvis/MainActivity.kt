@@ -596,7 +596,7 @@ class MainActivity : Activity() {
         if (!quietNext) beep(android.media.ToneGenerator.TONE_PROP_BEEP)
         js("window.onListen&&onListen()")
         Thread {
-            Thread.sleep(if (quietNext) 0L else 220L)
+            Thread.sleep(if (quietNext) 0L else 160L)
             val sr = 16000
             val minBuf = android.media.AudioRecord.getMinBufferSize(sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
             val rec = try { android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 8192)) } catch (e: Exception) { null }
@@ -615,7 +615,7 @@ class MainActivity : Activity() {
                     js("window.onMic&&onMic(${(20 * Math.log10(rms + 1) - 30) / 5})")
                     val thr = maxOf(floor.coerceAtLeast(0.0) * 2.5, 450.0)
                     if (rms > thr) { started = true; silentMs = 0; speechMs += 20 } else if (started) silentMs += 20
-                    if (started && silentMs >= 900) break
+                    if (started && silentMs >= 650) break
                     if (!started && el > 6500) break
                     if (el > 14000) break
                 }
@@ -627,13 +627,19 @@ class MainActivity : Activity() {
             }
             beep(android.media.ToneGenerator.TONE_PROP_ACK)
             js("window.onThink&&onThink('')")
-            val text = gemAudio(key, wavOf(out.toByteArray(), sr))
+            val raw = askGemini(key, "", wavOf(out.toByteArray(), sr))
             if (gemTok != tok) return@Thread
-            if (text == null) { beep(android.media.ToneGenerator.TONE_SUP_ERROR); js("window.onHeardErr&&onHeardErr('SIN RESPUESTA · REVISA TU INTERNET')"); return@Thread }
-            if (text.isEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return@Thread }
+            val mm = Regex("(?s)OIDO:\\s*(.*?)\\s*\\n\\s*RESP:\\s*(.*)").find(raw)
+            if (mm == null) {
+                if (raw.startsWith("Gemini no responde") || raw.startsWith("Esa clave")) { beep(android.media.ToneGenerator.TONE_SUP_ERROR); js("window.onHeardErr&&onHeardErr(${q(if (raw.startsWith("Esa clave")) "CLAVE DE GEMINI NO VÁLIDA" else "SIN RESPUESTA · REVISA TU INTERNET")})") }
+                else js("window.onHeardErr&&onHeardErr('No te escuché')")
+                return@Thread
+            }
+            val heard = mm.groupValues[1].trim().trim('"'); val resp = mm.groupValues[2].trim()
+            if (heard.isEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return@Thread }
             quietNext = false
-            js("window.onHeard&&onHeard(${q(text)},false)")
-            runOnUiThread { handle(text) }
+            js("window.onHeard&&onHeard(${q(heard)},false)")
+            runOnUiThread { handleVoice(heard, resp) }
         }.start()
     }
 
@@ -1002,6 +1008,19 @@ class MainActivity : Activity() {
         else if (followUp) runOnUiThread { scheduleFollow(300) }
     }
 
+    /** Voz con una sola llamada a Gemini: ya trae transcripción y respuesta; lo local se ejecuta sin esperar más. */
+    private fun handleVoice(heard: String, resp: String) {
+        if (askState != null) { handle(heard); return }
+        val r = try { runCommand(heard) } catch (e: Exception) { "No pude hacerlo" }
+        if (r != "__ASK__") { deliver(heard, r); return }
+        chat.add("user" to heard); while (chat.size > 8) chat.removeAt(0)
+        if (resp.startsWith("CMD:")) {
+            val cmd = resp.removePrefix("CMD:").trim(); chat.add("model" to "(ejecuté: $cmd)")
+            val r2 = try { runCommand(cmd) } catch (e: Exception) { "No pude hacerlo" }
+            deliver(heard, if (r2 == "__ASK__") "Eso todavía no sé hacerlo" else r2)
+        } else { chat.add("model" to resp); deliver(heard, resp.ifEmpty { "No supe qué responder" }) }
+    }
+
     private fun handle(t: String) {
         val st = askState
         if (st != null) {
@@ -1031,14 +1050,18 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun askGemini(key: String, text: String): String {
-        chat.add("user" to text); while (chat.size > 8) chat.removeAt(0)
+    private fun askGemini(key: String, text: String, wav: ByteArray? = null): String {
+        if (wav == null) { chat.add("user" to text); while (chat.size > 8) chat.removeAt(0) }
         val contents = org.json.JSONArray()
         chat.forEach { (role, tx) -> contents.put(JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", tx)))) }
+        if (wav != null) contents.put(JSONObject().put("role", "user").put("parts", JSONArray()
+            .put(JSONObject().put("text", "(audio de David)"))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP))))))
+        val voiceNote = if (wav != null) "El mensaje de David llega como AUDIO. Responde SIEMPRE en exactamente dos líneas: la primera empieza por «OIDO: » y es la transcripción literal de lo que dijo (vacía si no hay voz clara); la segunda empieza por «RESP: » y es tu respuesta normal o la línea CMD: según las reglas siguientes. " else ""
         val body = JSONObject().put("contents", contents)
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
-                "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
+                voiceNote + "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
                 "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; envía; escribe TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; qué botones ves; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
@@ -1054,15 +1077,15 @@ class MainActivity : Activity() {
                     val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
                     val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
                     val ans = sb.toString().trim()
-                    if (ans.isNotEmpty()) { chat.add("model" to ans); return ans }
+                    if (ans.isNotEmpty()) { if (wav == null) chat.add("model" to ans); return ans }
                     last = "respuesta vacía"; continue
                 }
                 val err = try { JSONObject(c.errorStream.bufferedReader().readText()).getJSONObject("error").optString("message").take(90) } catch (e: Exception) { "" }
                 last = "$code $model · $err"
-                if (code == 400 && err.contains("API key", true)) { chat.removeLastOrNull(); return "Esa clave de Gemini no es válida. Di «configurar cerebro» para cambiarla" }
+                if (code == 400 && err.contains("API key", true)) { if (wav == null) chat.removeLastOrNull(); return "Esa clave de Gemini no es válida. Di «configurar cerebro» para cambiarla" }
             } catch (e: Exception) { last = "red: " + (e.message ?: e.javaClass.simpleName).take(60) }
         }
-        chat.removeLastOrNull()
+        if (wav == null) chat.removeLastOrNull()
         return "Gemini no responde ($last)"
     }
 
@@ -1217,7 +1240,7 @@ class MainActivity : Activity() {
         fun permSkip() { runOnUiThread { permRun = false; getSharedPreferences("act", MODE_PRIVATE).edit().putString("permsDismiss", curVer()).apply(); js("window.hidePerms&&hidePerms()") } }
 
         @JavascriptInterface
-        fun listen() { runOnUiThread { followN = 0; quietNext = false; followUp = false; startListen() } }
+        fun listen() { runOnUiThread { try { tts?.stop() } catch (_: Exception) {}; followN = 0; quietNext = false; followUp = false; askState?.let { }; startListen() } }
 
         @JavascriptInterface
         fun stopListen() { runOnUiThread { this@MainActivity.stopListen() } }
