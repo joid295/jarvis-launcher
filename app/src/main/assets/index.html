@@ -57,7 +57,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .app:active{opacity:.5}
 
 /* holograma */
-#bgl{position:absolute;left:0;top:0;width:1080px;height:2400px;background:url(fondo.png) 0 0/1080px 2400px no-repeat;will-change:translate}
+#bgl{position:absolute;left:0;top:0;width:1080px;height:2400px;background:url(fondo.webp) 0 0/1080px 2400px no-repeat;will-change:translate}
 .layer{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;will-change:translate,transform;animation:fl var(--d,8s) ease-in-out var(--dl,0s) infinite}
 .layer>*{pointer-events:auto}
 @keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
@@ -103,7 +103,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 
  <div class="agbd"></div><div class="agin"></div>
  <div class="agenda" id="agenda"><b id="agt">--:--</b><div class="t"><span id="agn">CARGANDO</span><small id="ags"></small></div></div>
- <div class="l1 voice" id="voice"><div class="dot"></div><div class="n">JARVIS</div><div class="wave" id="wave"></div><div class="chip" id="chipNoche"><i style="display:inline-block;width:22px;height:22px;border-radius:50%;border:3px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%);vertical-align:-3px;margin-right:12px"></i><span id="chipTxt">NOCHE</span></div></div>
+ <div class="l1 voice" id="voice"><div class="dot"></div><div class="n">JARVIS</div><div class="wave" id="wave"></div></div>
 
  <div class="dock" id="dock"></div>
  <div class="brow">
@@ -159,8 +159,15 @@ function hexframe(icon){const p=(r)=>[0,1,2,3,4,5].map(k=>pt(150,150,r,-90+60*k)
 
 // ---------- estado ----------
 let weather=null;try{weather=JSON.parse(localStorage.getItem('wx2')||'null')}catch(e){}
-const HAB=['ESTUDIO','GIMNASIO'];function curH(){return Math.min(HAB.length-1,+(localStorage.getItem('habit')||0))}
+const HC=[{n:'ESTUDIO',g:30},{n:'GIMNASIO',g:0},{n:'CANTO',g:30}];const HAB=HC.map(h=>h.n);function curH(){return Math.min(HAB.length-1,+(localStorage.getItem('habit')||0))}
 function hkey(){return 'racha_'+HAB[curH()]}
+function hc(){return HC[curH()]}
+function tget(k,d){try{return JSON.parse(localStorage.getItem(k)||d)}catch(e){return JSON.parse(d)}}
+function tmin(){const m=tget('tmin_'+hc().n,'{}');return m[dkey(new Date())]||0}
+function trun(){return +(localStorage.getItem('tstart_'+hc().n)||0)}
+function ttotal(){const r=trun();return tmin()+(r?(Date.now()-r)/60000:0)}
+function tmark(){const g=hc().g;if(!g||ttotal()<g)return;const fl=loadFlags(),k=dkey(new Date());if(!fl[k]){fl[k]=1;localStorage.setItem(hkey(),JSON.stringify(fl))}}
+function tstop(){const r=trun();if(!r)return;const k='tmin_'+hc().n,m=tget(k,'{}'),dk=dkey(new Date(r));m[dk]=(m[dk]||0)+(Date.now()-r)/60000;localStorage.setItem(k,JSON.stringify(m));localStorage.removeItem('tstart_'+hc().n)}
 function loadFlags(){try{return JSON.parse(localStorage.getItem(hkey())||'{}')}catch(e){return{}}}
 function dkey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function wxText(c){if(c===0)return'DESPEJADO';if(c<=2)return'POCO NUBLADO';if(c===3)return'NUBLADO';if(c<=48)return'NIEBLA';if(c<=57)return'LLOVIZNA';if(c<=67)return'LLUVIA';if(c<=82)return'CHUBASCOS';return'TORMENTA'}
@@ -195,25 +202,31 @@ function renderInfo(){try{info=JSON.parse(call('info')||'{}')}catch(e){info={}}
  let fs=46;nv.style.fontSize=fs+'px';while(nv.scrollWidth>190&&fs>20){fs-=2;nv.style.fontSize=fs+'px'}
  if(info.storageFree!=null)document.getElementById('free').innerHTML=Math.round(info.storageFree/GB)+'<em>GB</em>';
  renderWidgets()}
-function renderWidgets(){
+function subT(){const h=hc();if(!h.g)return 'ESTA SEMANA';const m=Math.floor(ttotal());return (trun()?'▶ ':'')+'HOY '+Math.min(m,999)+' / '+h.g+' MIN'}
+function renderWidgets(){tmark();
  document.getElementById('w1').innerHTML=dial(weather?weather.t:null,weather?wxText(weather.c):(getLoc().perm?'SIN DATOS':'ACTIVAR GPS'))+'<div class="lbl">CLIMA</div>';
  const used=info.storageTotal?Math.round((1-info.storageFree/info.storageTotal)*100):0;
  document.getElementById('w2').innerHTML=blocks(10,Math.round(used/10),used+'%','OCUPADO')+'<div class="lbl">ALMAC.</div>';
  const fl=loadFlags(),flags=[],letters=[],today=new Date();let cnt=0;
  const mon=new Date(today);mon.setDate(today.getDate()-((today.getDay()+6)%7));
  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const on=!!fl[dkey(d)];flags.push(on);if(on)cnt++;letters.push('LMXJVSD'[i])}
- document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7','ESTA SEMANA')+'<div class="lbl" id="hl">'+HAB[curH()]+' ›</div>'}
+ document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7',subT())+'<div class="lbl" id="hl">'+HAB[curH()]+' ›</div>'}
 document.getElementById('net').parentElement.addEventListener('click',()=>{if(window.__needFine)call('requestLocation')});
 document.getElementById('w1').addEventListener('click',()=>{if(!getLoc().perm)call('requestLocation')});
 document.getElementById('w3').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#hl')){localStorage.setItem('habit',(curH()+1)%HAB.length);renderWidgets()}});
 (function(){const w=document.getElementById('w3');let tm=null,fired=false;
  w.addEventListener('pointerdown',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r)return;fired=false;
   const i=+r.dataset.i,ti=(new Date().getDay()+6)%7;
-  if(i!==ti){tm=null;return}
+  if(i!==ti||hc().g){tm=null;return}
   tm=setTimeout(()=>{fired=true;const fl=loadFlags(),k=dkey(new Date());if(fl[k])delete fl[k];else fl[k]=1;localStorage.setItem(hkey(),JSON.stringify(fl));if(navigator.vibrate)navigator.vibrate(40);renderWidgets()},900)});
  ['pointerup','pointercancel','pointerleave'].forEach(t=>w.addEventListener(t,()=>{clearTimeout(tm)}));
- w.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r||fired)return;const i=+r.dataset.i,ti=(new Date().getDay()+6)%7;
-  try{Jarvis.toast(i===ti?'Mantén pulsado para marcar HOY (solo si lo cumpliste)':'Solo se marca el día de hoy')}catch(_){}})})();
+ w.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('.hexc');if(!r||fired)return;const i=+r.dataset.i,ti=(new Date().getDay()+6)%7,h=hc();
+  const T=m=>{try{Jarvis.toast(m)}catch(_){}};
+  if(i!==ti){T('Solo cuenta el día de hoy');return}
+  if(!h.g){T('Mantén pulsado para marcar HOY (solo si lo cumpliste)');return}
+  if(trun()){tstop();T(h.n+': detenido · hoy '+Math.floor(tmin())+' min')}else{localStorage.setItem('tstart_'+h.n,Date.now());T(h.n+': cronómetro en marcha · '+h.g+' min para cumplir el día')}
+  renderWidgets()})})();
+setInterval(()=>{if(!document.hidden&&trun())renderWidgets()},20000);
 function renderAgenda(){let o;try{o=JSON.parse(call('nextEvent')||'{}')}catch(e){o={}}
  const t=document.getElementById('agt'),n=document.getElementById('agn'),s=document.getElementById('ags'),gs=document.getElementById('greetsub'),ek=document.getElementById('evk'),ev=document.getElementById('evv');
  if(!o.perm){t.textContent='+';n.textContent='ACTIVAR CALENDARIO';s.textContent='TOCA PARA DAR PERMISO';gs.textContent='CALENDARIO SIN CONECTAR';ev.innerHTML='--';ek.textContent='PRÓX. EVENTO';window.__needCal=true;return}
@@ -229,7 +242,7 @@ function renderNotifs(){let o={};try{o=JSON.parse(call('notifs')||'{}')}catch(e)
  else{window.__needNotif=false;el.style.color=o.count>0?'#FFC04D':'#5FB2C6';el.textContent=o.count<0?'AVISOS CONECTANDO…':o.count===0?'SIN AVISOS PENDIENTES':o.count+(o.count==1?' AVISO PENDIENTE':' AVISOS PENDIENTES')}}
 document.getElementById('notif').addEventListener('click',()=>{if(window.__needNotif)call('requestNotifs')});
 setInterval(()=>{if(!document.hidden)renderNotifs()},15000);
-function refreshAll(){fit();window.paintChip&&paintChip();renderNotifs();tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
+function refreshAll(){fit();renderNotifs();tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
 window.refreshAll=refreshAll;
 
 // ---------- dock y barra ----------
@@ -251,15 +264,10 @@ function renderDock(){dock.innerHTML='';const D=loadDock();D.forEach((it,i)=>{co
 
 for(const k of ['phone','tiktok','camera','notes']){const d=document.createElement('div');d.className='ic';d.innerHTML='<div class="hx">'+hexframe(icons[k])+'</div>'+names[k];d.onclick=()=>{if(!call('launchDock',k)){call('toast','No encontré esa app: ábrela desde el cajón');openDrawer()}};dock.appendChild(d)}
 const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=document.createElement('i');e.style.animation='none';const u=document.createElement('u');u.style.opacity=.35;e.appendChild(u);wave.appendChild(e)}
-document.getElementById('voice').addEventListener('click',e=>{if(e.target.closest('#chipNoche'))return;call('assistant')});
-(function(){const c=document.getElementById('chipNoche');let tm=null,fired=false;
- function paint(){c.style.opacity=1;c.title=''}
- c.addEventListener('pointerdown',e=>{e.stopPropagation();fired=false;tm=setTimeout(()=>{fired=true;if(navigator.vibrate)navigator.vibrate(40);const r=call('nocheAuto');call('toast',r==='on'?'Automático: noche a las 23:00 y día a las 6:00':r==='off'?'Modo noche automático: apagado':'Activa «Alarmas y recordatorios» para Jarvis y mantén pulsado otra vez')},800)});
- ['pointerup','pointercancel','pointerleave'].forEach(t=>c.addEventListener(t,()=>clearTimeout(tm)));
- window.paintChip=()=>{const n=call('isNight')===true||call('isNight')==='true';document.getElementById('chipTxt').textContent=n?'DÍA':'NOCHE'};
- c.addEventListener('click',e=>{e.stopPropagation();if(fired)return;const n=call('isNight')===true||call('isNight')==='true';const r=n?call('dia'):call('noche');setTimeout(paintChip,150);call('toast',r==='ok'?(n?'Modo día activado':'Modo noche activado'):r==='perm:write'?'Permite «Modificar ajustes del sistema» para Jarvis y vuelve a tocar':r==='perm:dnd'?'Permite «No molestar» para Jarvis y vuelve a tocar':'No se pudo activar')})})();
-document.getElementById('agenda').addEventListener('click',()=>{if(window.__needCal)call('requestCalendar')});
-// mantener pulsada la fecha: ajustes para cambiar de launcher (salida de emergencia)
+document.getElementById('voice').addEventListener('click',()=>call('assistant'));
+(function(){const n=document.querySelector('#voice .n');let tm=null;
+ n.addEventListener('pointerdown',e=>{e.stopPropagation();tm=setTimeout(()=>{if(navigator.vibrate)navigator.vibrate(40);const r=call('nocheAuto');call('toast',r==='on'?'Automatismo noche/día: ACTIVADO (23:00 noche · 6:00 día)':r==='off'?'Automatismo noche/día: DESACTIVADO':'Falta un permiso; vuelve a mantener pulsado')},800)});
+ ['pointerup','pointercancel','pointerleave'].forEach(t=>n.addEventListener(t,()=>clearTimeout(tm)))})();
 (function(){let tm;const el=document.getElementById('topbar');el.addEventListener('touchstart',()=>{tm=setTimeout(()=>call('homeSettings'),900)});['touchend','touchmove','touchcancel'].forEach(ev=>el.addEventListener(ev,()=>clearTimeout(tm)))})();
 
 // ---------- cajón de apps ----------

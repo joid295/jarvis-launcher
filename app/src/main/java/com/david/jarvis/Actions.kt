@@ -62,7 +62,7 @@ object Actions {
     fun autoOn(c: Context) = prefs(c).getBoolean("nocheAuto", false)
 
     fun setAuto(c: Context, on: Boolean) {
-        prefs(c).edit().putBoolean("nocheAuto", on).apply()
+        prefs(c).edit().putBoolean("nocheAuto", on).putBoolean("autoOff", !on).apply()
         if (on) schedule(c) else cancel(c)
     }
 

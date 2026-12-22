@@ -7,6 +7,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -101,10 +102,36 @@ class MainActivity : Activity() {
         super.onResume()
         hideStatusBar()
         visible = true
+        autoSetup()
         if (Actions.autoOn(this)) Actions.schedule(this)
         js("window.refreshAll&&refreshAll()")
         Updater.check(this, false) { js("window.renderStatus&&renderStatus()") }
         Updater.pendingConfirm?.let { Updater.pendingConfirm = null; try { startActivity(it) } catch (e: Exception) {} }
+    }
+
+    /** Noche 23:00 / día 6:00 quedan integrados solos: pide cada permiso (máx. 2 veces) y activa. */
+    private fun autoSetup() {
+        val p = getSharedPreferences("act", MODE_PRIVATE)
+        if (p.getBoolean("autoOff", false)) return
+        val am = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        var need = ""
+        if (!am.canScheduleExactAlarms()) need = "alarm" else { val m = Actions.missing(this); if (m.isNotEmpty()) need = m }
+        if (need.isEmpty() && !pm.isIgnoringBatteryOptimizations(packageName)) need = "batt"
+        if (need.isEmpty()) { if (!Actions.autoOn(this)) Actions.setAuto(this, true); return }
+        val n = p.getInt("ask_$need", 0)
+        if (n >= 2) { if (need == "batt" && am.canScheduleExactAlarms() && Actions.missing(this).isEmpty() && !Actions.autoOn(this)) Actions.setAuto(this, true); return }
+        p.edit().putInt("ask_$need", n + 1).apply()
+        val msg = when (need) {
+            "alarm" -> "Jarvis: activa «Alarmas y recordatorios» (para noche y día automáticos)"
+            "write" -> "Jarvis: activa «Modificar ajustes del sistema» (brillo)"
+            "dnd" -> "Jarvis: activa «No molestar» (para el modo noche)"
+            else -> "Jarvis: elige «Permitir» para que el sistema no lo cierre"
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        if (need == "batt") {
+            try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
+        } else Actions.openPermission(this, need)
     }
 
     override fun onStop() {
