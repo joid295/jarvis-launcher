@@ -178,7 +178,11 @@ let info={};
 function renderInfo(){try{info=JSON.parse(call('info')||'{}')}catch(e){info={}}
  if(info.ramTotal&&info.ramAvail!=null)document.getElementById('ram').innerHTML=((info.ramTotal-info.ramAvail)/GB).toFixed(1)+'<em>/ '+Math.round(info.ramTotal/GB)+' GB</em>';
  renderStatus();
- const n=info.net;document.getElementById('net').textContent=n==='wifi'?'WIFI':n==='cell'?'DATOS':n==='none'?'SIN RED':'RED';
+ const n=info.net,nv=document.getElementById('net'),nk=document.getElementById('netk');window.__needFine=false;
+ let name=n==='wifi'?(info.ssid||'WIFI'):n==='cell'?(info.carrier||'DATOS'):n==='none'?'SIN RED':'RED';
+ nk.textContent=n==='wifi'?(info.ssid?'WIFI':(info.finePerm?'RED':'TOCA · VER NOMBRE')):n==='cell'?'DATOS MÓVILES':'RED';
+ if(n==='wifi'&&!info.ssid&&!info.finePerm)window.__needFine=true;
+ nv.textContent=name.toUpperCase();nv.style.fontSize=name.length>14?'26px':name.length>10?'32px':name.length>7?'38px':'46px';nv.style.overflow='hidden';nv.style.textOverflow='ellipsis';nv.style.maxWidth='240px';
  if(info.storageFree!=null)document.getElementById('free').innerHTML=Math.round(info.storageFree/GB)+'<em>GB</em>';
  renderWidgets()}
 function renderWidgets(){
@@ -189,6 +193,7 @@ function renderWidgets(){
  const mon=new Date(today);mon.setDate(today.getDate()-((today.getDay()+6)%7));
  for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const on=!!fl[dkey(d)];flags.push(on);if(on)cnt++;letters.push('LMXJVSD'[i])}
  document.getElementById('w3').innerHTML=hexrow(flags,letters,cnt+' / 7','ESTA SEMANA')+'<div class="lbl" id="hl">'+HAB[curH()]+' ›</div>'}
+document.getElementById('net').parentElement.addEventListener('click',()=>{if(window.__needFine)call('requestLocation')});
 document.getElementById('w1').addEventListener('click',()=>{if(!getLoc().perm)call('requestLocation')});
 document.getElementById('w3').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#hl')){localStorage.setItem('habit',(curH()+1)%HAB.length);renderWidgets()}});
 (function(){const w=document.getElementById('w3');let tm=null,fired=false;

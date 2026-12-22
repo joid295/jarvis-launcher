@@ -134,6 +134,19 @@ class MainActivity : Activity() {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
                 else -> "other"
             })
+            val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            o.put("finePerm", fine)
+            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && fine) try {
+                @Suppress("DEPRECATION")
+                val ss = (applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo?.ssid ?: ""
+                val clean = ss.trim('"')
+                if (clean.isNotEmpty() && clean != "<unknown ssid>") o.put("ssid", clean)
+            } catch (e: Exception) {}
+            try {
+                val tm = getSystemService(Context.TELEPHONY_SERVICE) as android.telephony.TelephonyManager
+                val op = tm.networkOperatorName
+                if (!op.isNullOrBlank()) o.put("carrier", op)
+            } catch (e: Exception) {}
             val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
             val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
@@ -149,7 +162,8 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun location(): String {
             val o = JSONObject()
-            val ok = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val ok = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             o.put("perm", ok)
             if (ok) try {
                 val lm = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
@@ -165,7 +179,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun requestLocation() {
-            runOnUiThread { requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7) }
+            runOnUiThread { requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 7) }
         }
 
         @JavascriptInterface
