@@ -1243,6 +1243,9 @@ class MainActivity : Activity() {
         fun listen() { runOnUiThread { try { tts?.stop() } catch (_: Exception) {}; followN = 0; quietNext = false; followUp = false; askState?.let { }; startListen() } }
 
         @JavascriptInterface
+        fun cmd(t: String): String = try { val r = runCommand(t); if (r == "__ASK__") "No sé hacer eso" else r } catch (e: Exception) { "No pude hacerlo" }
+
+        @JavascriptInterface
         fun stopListen() { runOnUiThread { this@MainActivity.stopListen() } }
 
         @JavascriptInterface
