@@ -176,10 +176,11 @@ function renderStatus(){const el=document.getElementById('status');let t;const u
  if(us==='ready'){el.style.color='#FFC04D';el.innerHTML='<b>◆</b> ACTUALIZACIÓN LISTA · TOCA PARA INSTALAR';return}
  if(us==='perm'){el.style.color='#FFC04D';el.innerHTML='<b>◆</b> ACTIVAR PERMISO PARA ACTUALIZAR · TOCA';return}
  el.style.color='';
+  if(info.isHome===false){el.style.color='#FFC04D';window.__upd='home';el.innerHTML='<b>◆</b> JARVIS NO ES TU INICIO · TOCA PARA ELEGIRLO';return}
  if(info.net==='none')t='SIN RED · JARVIS LIMITADO';else if(call('hasPkg','com.anthropic.claude')===true||call('hasPkg','com.anthropic.claude')==='true')t='CLAUDE CONECTADO';else t='CLAUDE NO INSTALADO';
  if(info.battery>=0)t+=' · BAT '+info.battery+'%'+(info.charging?' · CARGANDO':'');el.innerHTML='<b>◆</b> '+t}
 window.renderStatus=renderStatus;
-document.getElementById('status').addEventListener('click',()=>{if(window.__crash){const b=document.getElementById('crashbox');b.textContent=window.__crash+'\n\n[toca aquí para borrar el aviso y cerrar]';b.style.display='block';b.onclick=()=>{call('clearCrash');window.__crash='';b.style.display='none';renderStatus()};return}if(window.__upd==='ready'||window.__upd==='perm')call('installUpdate')});
+document.getElementById('status').addEventListener('click',()=>{if(window.__crash){const b=document.getElementById('crashbox');b.textContent=window.__crash+'\n\n[toca aquí para borrar el aviso y cerrar]';b.style.display='block';b.onclick=()=>{call('clearCrash');window.__crash='';b.style.display='none';renderStatus()};return}if(window.__upd==='home'){call('homeSettings');return}if(window.__upd==='ready'||window.__upd==='perm')call('installUpdate')});
 
 // ---------- render ----------
 function tickClock(){const d=new Date(),h=d.getHours();

@@ -166,6 +166,11 @@ class MainActivity : Activity() {
     // ---------- voz y órdenes ----------
     private var recognizer: android.speech.SpeechRecognizer? = null
 
+    private fun media(code: Int) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+    }
+
     private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
         .replace(Regex("wi[\\s-]*fi"), "wifi").replace(Regex("blue[\\s-]*tooth"), "bluetooth").replace("whats app", "whatsapp").replace("tik tok", "tiktok").replace(Regex("[¿?¡!,.]"), " ").replace(Regex("\\s+"), " ").trim()
     private fun q(s: String) = org.json.JSONObject.quote(s)
@@ -250,6 +255,36 @@ class MainActivity : Activity() {
         }
         return when {
             has("configurar cerebro", "configura el cerebro", "clave de gemini", "cambiar clave") -> { runOnUiThread { keyDialog() }; "Pega tu clave de Gemini" }
+            has("pausa", "pausar", "deten la musica", "para la musica") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE); "Pausado" }
+            has("reanuda", "continua la musica", "reproduce", "dale play", "play") && !has("pon ", "busca") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PLAY); "Reproduciendo" }
+            has("siguiente", "salta", "pasa la cancion", "next") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_NEXT); "Siguiente" }
+            has("anterior", "atras la cancion", "cancion anterior") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS); "Anterior" }
+            has("pon musica de", "pon la cancion", "pon ", "reproduce ") && has("musica", "cancion", "de ") && !has("alarma", "volumen", "brillo") -> {
+                val qy = t.replace(Regex("^(pon|ponme|reproduce|reproduceme)\\s+(la\\s+)?(musica|cancion)?\\s*(de\\s+)?"), "").trim()
+                try { startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(android.app.SearchManager.QUERY, qy).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Buscando $qy" } catch (e: Exception) { "No tengo app de música" }
+            }
+            has("busca ", "buscar ", "googlea") -> {
+                val qy = t.replace(Regex("^(busca|buscar|googlea)(me)?\\s+(en google\\s+)?"), "").trim()
+                try { startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, qy).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Buscando $qy" } catch (e: Exception) { "No pude buscar" }
+            }
+            has("como llego a", "llevame a", "navega a", "ruta a", "direccion a") -> {
+                val d = t.replace(Regex("^.*?(como llego a|llevame a|navega a|ruta a|direccion a)\\s+"), "").trim()
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(d))).setPackage("com.google.android.apps.maps").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Navegando a $d" } catch (e: Exception) { "No tengo Maps" }
+            }
+            has("que tengo hoy", "mi agenda", "proximo evento", "que tengo manana", "mi calendario") -> {
+                val o = JSONObject(Bridge().nextEvent())
+                if (!o.optBoolean("perm")) "Falta el permiso de calendario" else if (!o.has("event")) "No tienes eventos próximos" else {
+                    val e = o.getJSONObject("event"); val h = if (e.optBoolean("allDay")) "todo el día" else java.text.SimpleDateFormat("EEEE d 'a las' HH:mm", java.util.Locale("es")).format(java.util.Date(e.getLong("begin")))
+                    "Tu próximo evento: " + e.getString("title") + ", " + h
+                }
+            }
+            has("notificaciones", "avisos pendientes", "tengo mensajes") -> { val c = NotifService.count(); if (c < 0) "No tengo acceso a los avisos" else if (c == 0) "Sin avisos pendientes" else "Tienes $c avisos pendientes" }
+            has("modo estudio", "a estudiar", "voy a estudiar", "concentracion", "modo enfoque") -> {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (!nm.isNotificationPolicyAccessGranted) perm("dnd") else { nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS); am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0); "Modo estudio: sin interrupciones" }
+            }
+            has("modo vibrar", "pon vibrar", "vibracion") -> { am.ringerMode = AudioManager.RINGER_MODE_VIBRATE; "Teléfono en vibración" }
+            has("modo normal", "quita el silencio", "activa el sonido", "activa timbre") -> { am.ringerMode = AudioManager.RINGER_MODE_NORMAL; "Timbre activado" }
             has("cambiar voz", "cambia la voz", "otra voz", "cambia de voz") -> nextVoice()
             has("habla mas rapido", "mas rapido", "habla rapido") && has("habla", "voz", "rapido") -> setRate(0.15f)
             has("habla mas despacio", "mas despacio", "mas lento", "habla lento") -> setRate(-0.15f)
@@ -338,7 +373,7 @@ class MainActivity : Activity() {
             val saved = prefs.getString("voice", null)
             val v = voices().firstOrNull { it.name == saved } ?: voices().filter { it.locale.country in listOf("US", "MX", "EC", "419", "CO") }.maxByOrNull { it.quality } ?: voices().maxByOrNull { it.quality }
             if (v != null) t.voice = v else t.language = java.util.Locale("es", "ES")
-            t.setSpeechRate(prefs.getFloat("rate", 1.05f))
+            t.setSpeechRate(prefs.getFloat("rate", 0.97f)); t.setPitch(prefs.getFloat("pitch", 0.82f))
             ttsReady = true
             pending?.let { t.speak(it, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j"); pending = null }
         }
@@ -362,7 +397,7 @@ class MainActivity : Activity() {
 
     private fun setRate(delta: Float): String {
         initTts(); val prefs = getSharedPreferences("brain", MODE_PRIVATE)
-        val r = (prefs.getFloat("rate", 1.05f) + delta).coerceIn(0.6f, 1.8f)
+        val r = (prefs.getFloat("rate", 0.97f) + delta).coerceIn(0.6f, 1.8f)
         prefs.edit().putFloat("rate", r).apply(); tts?.setSpeechRate(r); speak("Así hablo ahora"); return "Velocidad " + "%.2f".format(r)
     }
 
@@ -385,27 +420,33 @@ class MainActivity : Activity() {
         val contents = org.json.JSONArray()
         chat.forEach { (role, tx) -> contents.put(JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", tx)))) }
         val body = JSONObject().put("contents", contents)
-            .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 400))
+            .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 220))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
-                "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono Android. Hablas en español latinoamericano, tuteando, con la elegancia serena y el humor seco del Jarvis de las películas: educado, ingenioso, nunca empalagoso. Vas al grano: normalmente 1 a 3 frases, porque tus respuestas se leen en voz alta; si David pide explicar o profundizar, puedes extenderte hasta unas 6 frases. Nunca uses markdown, listas, asteriscos ni emojis. David estudia Odontología, así que si pregunta por temas de salud o estudio, responde con precisión técnica. No inventes datos: si no sabes algo, dilo. No tienes acceso a sus apps ni a su teléfono más allá de las órdenes que ya ejecuta Jarvis; si te piden una acción del teléfono que no puedes hacer, dilo en una frase."))))
-        for (model in listOf("gemini-2.5-flash", "gemini-2.5-flash-lite")) {
+                "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano formal, sereno y con ingenio seco, como el Jarvis de las películas: lo llamas «señor» o por su nombre, nunca eres efusivo. Respuestas MUY breves: una o dos frases, máximo 35 palabras, porque se leen en voz alta. Solo si David pide explicar o profundizar, hasta unas 90 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. Solo puedes conversar y las órdenes que Jarvis ya ejecuta en el teléfono; si pide otra acción, dilo en una frase."))))
+        var last = "sin conexión"
+        for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
             try {
                 val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
-                c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 25000; c.doOutput = true
+                c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 20000; c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                val useBody = if (model.startsWith("gemini-2.5")) body else JSONObject(body.toString()).also { it.getJSONObject("generationConfig").remove("thinkingConfig") }
+                c.outputStream.use { it.write(useBody.toString().toByteArray()) }
                 val code = c.responseCode
-                if (code == 400 || code == 403) { chat.removeLastOrNull(); return "La clave de Gemini no funciona. Di «configurar cerebro» para cambiarla" }
-                if (code != 200) continue
-                val j = JSONObject(c.inputStream.bufferedReader().readText())
-                val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-                val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
-                val ans = sb.toString().trim()
-                if (ans.isNotEmpty()) { chat.add("model" to ans); return ans }
-            } catch (e: Exception) {}
+                if (code == 200) {
+                    val j = JSONObject(c.inputStream.bufferedReader().readText())
+                    val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                    val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+                    val ans = sb.toString().trim()
+                    if (ans.isNotEmpty()) { chat.add("model" to ans); return ans }
+                    last = "respuesta vacía"; continue
+                }
+                val err = try { JSONObject(c.errorStream.bufferedReader().readText()).getJSONObject("error").optString("message").take(90) } catch (e: Exception) { "" }
+                last = "$code $model · $err"
+                if (code == 400 && err.contains("API key", true)) { chat.removeLastOrNull(); return "Esa clave de Gemini no es válida. Di «configurar cerebro» para cambiarla" }
+            } catch (e: Exception) { last = "red: " + (e.message ?: e.javaClass.simpleName).take(60) }
         }
         chat.removeLastOrNull()
-        return "No pude pensar ahora: revisa tu internet o el límite gratuito"
+        return "Gemini no responde ($last)"
     }
 
     private fun keyDialog() {
@@ -427,6 +468,7 @@ class MainActivity : Activity() {
         fun info(): String {
             val o = JSONObject()
             val st = StatFs(Environment.getDataDirectory().path)
+            o.put("isHome", try { packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName } catch (e: Exception) { true })
             o.put("storageTotal", st.blockCountLong * st.blockSizeLong)
             o.put("storageFree", st.availableBytes)
             val mi = ActivityManager.MemoryInfo()
