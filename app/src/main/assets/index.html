@@ -292,6 +292,7 @@ const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=documen
  const an=document.createElement('div');an.id='ans';an.style.cssText='position:absolute;left:60px;right:60px;top:1180px;max-height:640px;overflow:auto;padding:34px 40px;display:none;font-size:36px;line-height:1.35;letter-spacing:.03em;color:#E6F7FB;background:rgba(3,10,14,.95);border:2px solid #2C8CA5;box-shadow:0 0 40px rgba(58,169,196,.25);clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,28px 100%,0 calc(100% - 28px))';document.getElementById('stage')?document.getElementById('stage').appendChild(an):document.body.appendChild(an);let anT=null;an.onclick=()=>{an.style.display='none'};
  window.onThink=t=>{show('PENSANDO…','#8FD3E3')};
  window.onHeard=(t,fin,rep)=>{show(fin?rep:t,fin?'#FFD27A':'#CFEFF5');if(fin){reset();hide(4500);if(rep&&rep.length>34){an.textContent=rep;an.style.display='block';clearTimeout(anT);anT=setTimeout(()=>{an.style.display='none'},Math.min(40000,8000+rep.length*90))}setTimeout(()=>{renderInfo()},800)}};
+ window.onListenEnd=()=>{reset();hide(0)};
  window.onHeardErr=m=>{reset();show(m,'#FFC04D');hide(2500)};
  v.addEventListener('click',()=>{if(on){call('stopListen');reset();tx.style.display='none';return}call('listen')});
  v.addEventListener('contextmenu',e=>e.preventDefault())})();

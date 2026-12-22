@@ -104,7 +104,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideStatusBar()
-        visible = true
+        visible = true; resumedNow = true
         web.postDelayed({
             if (!visible) return@postDelayed
             autoSetup()
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         stopListen()
-        visible = false
+        visible = false; resumedNow = false
     }
 
     @Deprecated("Deprecated in Java")
@@ -208,22 +208,65 @@ class MainActivity : Activity() {
         p.edit().putFloat("pitch", v).apply(); tts?.setPitch(v); speak("Así suena mi voz ahora"); return "Tono " + "%.2f".format(v)
     }
 
-    /** Busca en la agenda (solo cuando se lo pides) y ejecuta [f] con (nombre, número). */
-    private fun withContact(name: String, f: (Pair<String, String>) -> String): String {
-        if (name.isEmpty()) return "¿A quién?"
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 10); return "Permite el acceso a contactos y repite la orden"
-        }
+    // ---- diálogo por voz: Jarvis pregunta y la siguiente frase se responde aquí ----
+    private var askState: ((String) -> String)? = null
+    private var askAt = 0L
+    private var followUp = false
+    private var followN = 0
+    private var quietNext = false
+    private var resumedNow = false
+
+    private fun ask(q: String, h: (String) -> String): String { askState = h; askAt = System.currentTimeMillis(); followUp = true; return q }
+    private fun yes(a: String) = Regex("\\b(si|claro|dale|ok|okay|okey|llama|llamalo|llamala|hazlo|confirmo|afirmativo|por favor|ya|yes|adelante|correcto|exacto)\\b").containsMatchIn(norm(a))
+    private fun nope(a: String) = Regex("\\b(no|cancela|cancelar|nada|dejalo|olvidalo|mejor no|negativo)\\b").containsMatchIn(norm(a))
+
+    private fun contactList(): ArrayList<Pair<String, String>> {
         val list = ArrayList<Pair<String, String>>()
         contentResolver.query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
             while (c.moveToNext()) list.add(Pair(c.getString(0) ?: "", c.getString(1) ?: ""))
         }
-        val n = norm(name)
-        val hit = list.filter { norm(it.first) == n }.firstOrNull()
-            ?: list.filter { norm(it.first).startsWith(n) }.minByOrNull { it.first.length }
-            ?: list.filter { norm(it.first).contains(n) || n.contains(norm(it.first)) && norm(it.first).length >= 3 }.minByOrNull { it.first.length }
-            ?: return "No encontré a «$name» en tu agenda"
-        return try { f(hit) } catch (e: Exception) { "No pude abrir esa acción" }
+        return list
+    }
+
+    /** Busca en la agenda (solo cuando se lo pides): tolera apodos («negra Belén» si dices «Belén») y pregunta si hay varios. */
+    private fun withContact(name: String, f: (Pair<String, String>) -> String): String {
+        if (name.isEmpty()) return "¿A quién?"
+        val digits = name.filter { it.isDigit() || it == '+' }
+        if (digits.count { it.isDigit() } >= 7 && name.none { it.isLetter() }) return try { f(Pair(digits, digits)) } catch (e: Exception) { "No pude abrir esa acción" }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 10); return "Permite el acceso a contactos y repite la orden"
+        }
+        val stop = setOf("mi", "la", "el", "a", "al", "de", "del", "mis")
+        val qt = norm(name).split(" ").filter { it.length >= 2 && it !in stop }
+        if (qt.isEmpty()) return "¿A quién?"
+        val all = contactList().filter { it.first.isNotBlank() }.distinctBy { norm(it.first) + "|" + it.second.filter { ch -> ch.isDigit() } }
+        fun toks(n: String) = norm(n).split(" ")
+        var hits = all.filter { c -> norm(c.first) == qt.joinToString(" ") }
+        if (hits.isEmpty()) hits = all.filter { c -> val t = toks(c.first); qt.all { q -> t.any { it.startsWith(q) } } }
+        if (hits.isEmpty()) hits = all.filter { c -> val t = norm(c.first); qt.all { q -> t.contains(q) } }
+        if (hits.isEmpty()) hits = all.filter { c -> val t = toks(c.first); qt.any { q -> q.length >= 4 && t.any { it.startsWith(q) } } }
+        if (hits.isEmpty()) return "No encontré a «$name» en tu agenda"
+        // misma persona con varios números → usa solo el primero por nombre
+        val byName = hits.groupBy { norm(it.first) }.map { it.value.first() }.sortedBy { it.first.length }.take(4)
+        val run = { c: Pair<String, String> -> try { f(c) } catch (e: Exception) { "No pude abrir esa acción" } }
+        if (byName.size == 1) return run(byName[0])
+        val ord = listOf(listOf("primer", "uno", "1"), listOf("segund", "dos", "2"), listOf("tercer", "tres", "3"), listOf("cuart", "cuatro", "4"))
+        return ask("Tengo ${byName.size}: " + byName.joinToString(", ") { it.first } + ". ¿Cuál?") { a ->
+            val na = norm(a)
+            val pick = ord.indexOfFirst { o -> o.any { k -> Regex("\\b" + k).containsMatchIn(na) } }.let { i -> if (i in byName.indices) byName[i] else null }
+                ?: byName.firstOrNull { c -> toks(c.first).any { t -> t.length >= 3 && na.contains(t) } }
+            if (pick == null) "No te entendí, lo dejo así" else run(pick)
+        }
+    }
+
+    private fun doCall(c: Pair<String, String>): String {
+        val uri = Uri.parse("tel:" + Uri.encode(c.second))
+        return if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            startActivity(Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Llamando a ${c.first}"
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 12)
+            startActivity(Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Permite las llamadas para que la próxima sea directa. Por ahora toca llamar"
+        }
     }
 
     private fun media(code: Int) {
@@ -256,6 +299,9 @@ class MainActivity : Activity() {
                     if (googleOk) { runOnUiThread { startListen(false) }; return }
                     runOnUiThread { voiceDialog() }; return
                 }
+                if (quietNext && (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                    quietNext = false; askState = null; js("window.onListenEnd&&onListenEnd()"); return
+                }
                 val m = if (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "No te escuché" else if (e == android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "Falta permiso de micrófono" else if (e == android.speech.SpeechRecognizer.ERROR_NETWORK || e == android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT) "Sin internet para la voz" else "Error de voz ($e)"
                 js("window.onHeardErr&&onHeardErr(${q(m)})")
             }
@@ -266,7 +312,7 @@ class MainActivity : Activity() {
             override fun onResults(b: Bundle?) {
                 val t = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                 if (t.isEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return }
-                handle(t)
+                quietNext = false; handle(t)
             }
             override fun onEvent(t: Int, b: Bundle?) {}
         })
@@ -370,7 +416,7 @@ class MainActivity : Activity() {
             has("voz mas aguda", "mas agudo", "voz mas fina") -> setPitch(0.1f)
             Regex("^(llama|llamar|llamale|marca|telefonea|haz una llamada)\\b").containsMatchIn(t) -> {
                 val nm = t.replace(Regex("^(llama|llamar|llamale|marca|telefonea|haz una llamada)\\s+(a\\s+|al\\s+)?(mi\\s+)?"), "").trim()
-                withContact(nm) { c -> startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(c.second))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Marcando a ${c.first}: toca llamar" }
+                withContact(nm) { c -> ask("¿Llamo a ${c.first}?") { a -> if (yes(a) && !nope(a)) doCall(c) else "Va, no llamo" } }
             }
             Regex("^(manda|envia|enviale|mandale|escribe|escribele|dile|dale)\\b").containsMatchIn(t) && (has("mensaje", "whatsapp", "escribe", "dile", "texto")) -> {
                 val m = Regex("(?i)^\\s*(?:manda|mándale|mandale|envía|envia|envíale|enviale|escribe|escríbele|escribele|dile)\\s+(?:un\\s+|el\\s+)?(?:mensaje|whatsapp|wasap|texto)?\\s*(?:de\\s+texto\\s+)?(?:a\\s+|al\\s+)?(.+?)\\s*(?:,|:|\\bque\\s+diga\\b|\\bque\\s+dice\\b|\\bdiciendo\\b|\\bque\\b)\\s*(.+)$").find(raw)
@@ -378,11 +424,18 @@ class MainActivity : Activity() {
                     val nm = norm(m.groupValues[1]); val msg = m.groupValues[2].trim().replaceFirstChar { it.uppercase() }
                     val sms = has("sms", "mensaje de texto")
                     withContact(nm) { c ->
-                        val num = c.second.filter { it.isDigit() || it == '+' }.let { n -> if (n.startsWith("+")) n.drop(1) else if (n.startsWith("0") && n.length == 10) "593" + n.drop(1) else n }
-                        val wa = !sms && (try { packageManager.getPackageInfo("com.whatsapp", 0); true } catch (e: Exception) { false })
-                        if (wa) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num?text=" + Uri.encode(msg))).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        else startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", msg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        "Mensaje listo para ${c.first}: revisa y toca enviar"
+                        ask("¿Le envío a ${c.first} «$msg»?") { a ->
+                            if (!(yes(a) && !nope(a))) "Va, no lo envío" else {
+                            val num = c.second.filter { it.isDigit() || it == '+' }.let { n -> if (n.startsWith("+")) n.drop(1) else if (n.startsWith("0") && n.length == 10) "593" + n.drop(1) else n }
+                            val wa = !sms && (try { packageManager.getPackageInfo("com.whatsapp", 0); true } catch (e: Exception) { false })
+                            if (wa) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num?text=" + Uri.encode(msg))).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            else startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", msg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            if (JarvisAccess.inst != null) {
+                                for (d in longArrayOf(2500, 4000, 5500)) web.postDelayed({ try { JarvisAccess.inst?.clickText(if (wa) "Enviar" else "Enviar") } catch (_: Exception) {} }, d)
+                                "Enviando a ${c.first}"
+                            } else "Mensaje listo para ${c.first}: toca enviar (activa el control total para que sea automático)"
+                            }
+                        }
                     }
                 }
             }
@@ -476,10 +529,23 @@ class MainActivity : Activity() {
             if (v != null) t.voice = v else t.language = java.util.Locale("es", "ES")
             t.setSpeechRate(prefs.getFloat("rate", 0.97f)); t.setPitch(prefs.getFloat("pitch", 0.82f))
             ttsReady = true
+            t.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) { runOnUiThread { scheduleFollow(250) } }
+                @Deprecated("Deprecated in Java") override fun onError(id: String?) { runOnUiThread { scheduleFollow(250) } }
+            })
             pending?.let { t.speak(it, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j"); pending = null }
         }
         val eng = if (try { packageManager.getPackageInfo("org.woheller69.ttsengine", 0); true } catch (e: Exception) { false }) "org.woheller69.ttsengine" else "com.google.android.tts"
         tts = try { android.speech.tts.TextToSpeech(this, listener, eng) } catch (e: Exception) { android.speech.tts.TextToSpeech(this, listener) }
+    }
+
+    private fun scheduleFollow(ms: Long) {
+        if (!followUp) return
+        followUp = false
+        if (!resumedNow) return
+        if (askState == null) followN++
+        web.postDelayed({ if (resumedNow) { quietNext = true; startListen() } }, ms)
     }
 
     private fun speak(t: String) {
@@ -505,10 +571,22 @@ class MainActivity : Activity() {
 
     private fun deliver(heard: String, reply: String, say: Boolean = true) {
         js("window.onHeard&&onHeard(${q(heard)},true,${q(reply)})")
+        if (reply.startsWith("Abriendo") || reply.startsWith("Permite el acceso")) followUp = false
+        else if (askState == null && followN >= 2) followUp = false
+        else if (askState == null) followUp = true
         if (say && !reply.startsWith("Abriendo")) runOnUiThread { speak(reply) }
+        else if (followUp) runOnUiThread { scheduleFollow(300) }
     }
 
     private fun handle(t: String) {
+        val st = askState
+        if (st != null) {
+            askState = null
+            if (System.currentTimeMillis() - askAt < 45000 && !(nope(t) && norm(t).split(" ").size <= 3)) {
+                val r = try { st(t) } catch (e: Exception) { "No pude hacerlo" }
+                deliver(t, r); return
+            } else if (System.currentTimeMillis() - askAt < 45000) { deliver(t, "Va, lo cancelo"); return }
+        }
         val r = try { runCommand(t) } catch (e: Exception) { "No pude hacerlo" }
         if (r != "__ASK__") { deliver(t, r); return }
         val key = getSharedPreferences("brain", MODE_PRIVATE).getString("gk", "") ?: ""
@@ -707,7 +785,7 @@ class MainActivity : Activity() {
 
         private var torchOn = false
         @JavascriptInterface
-        fun listen() { runOnUiThread { startListen() } }
+        fun listen() { runOnUiThread { followN = 0; quietNext = false; followUp = false; startListen() } }
 
         @JavascriptInterface
         fun stopListen() { runOnUiThread { this@MainActivity.stopListen() } }
