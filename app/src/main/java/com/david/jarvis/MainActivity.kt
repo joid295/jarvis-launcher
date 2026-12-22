@@ -200,8 +200,7 @@ class MainActivity : Activity() {
             override fun onResults(b: Bundle?) {
                 val t = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                 if (t.isEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return }
-                val reply = try { runCommand(t) } catch (e: Exception) { "No pude hacerlo" }
-                js("window.onHeard&&onHeard(${q(t)},true,${q(reply)})")
+                handle(t)
             }
             override fun onEvent(t: Int, b: Bundle?) {}
         })
@@ -231,8 +230,7 @@ class MainActivity : Activity() {
         if (requestCode != 11) return
         val t = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (resultCode != RESULT_OK || t.isNullOrEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return }
-        val reply = try { runCommand(t) } catch (e: Exception) { "No pude hacerlo" }
-        js("window.onHeard&&onHeard(${q(t)},true,${q(reply)})")
+        handle(t)
     }
 
     private fun stopListen() { try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
@@ -250,6 +248,7 @@ class MainActivity : Activity() {
             return if (f(this)) ok else "No se pudo"
         }
         return when {
+            has("configurar cerebro", "configura el cerebro", "clave de gemini", "cambiar clave") -> { runOnUiThread { keyDialog() }; "Pega tu clave de Gemini" }
             has("modo noche", "a dormir", "buenas noches", "voy a dormir", "me duermo", "hora de dormir") -> act({ Actions.noche(it) }, "Modo noche activado")
             has("modo dia", "buenos dias", "ya desperte", "me desperte", "despierta") -> act({ Actions.dia(it) }, "Modo día activado")
             has("linterna", "flash", "lampara", "luz del celular", "alumbra", "ilumina") -> try {
@@ -312,9 +311,78 @@ class MainActivity : Activity() {
                 val hit = list.filter { it.first.length >= 4 && (" $t ").contains(" ${it.first} ") }.maxByOrNull { it.first.length }
                     ?: list.filter { it.first.length >= 5 && t.split(" ").any { w -> w.length >= 4 && (it.first.startsWith(w) || w.startsWith(it.first)) } }.minByOrNull { it.first.length }
                 if (hit != null) { packageManager.getLaunchIntentForPackage(hit.second)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; "Abriendo " + hit.first }
-                else "No entendí: «$raw»"
+                else "__ASK__"
             }
         }
+    }
+
+
+    // ---------- cerebro (Gemini gratis) y voz de respuesta ----------
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private val chat = ArrayList<Pair<String, String>>()
+
+    private fun speak(t: String) {
+        val clean = t.replace(Regex("[*_#`]"), "")
+        if (tts == null) {
+            tts = android.speech.tts.TextToSpeech(this) { st ->
+                if (st == android.speech.tts.TextToSpeech.SUCCESS) {
+                    val l = java.util.Locale("es", "EC")
+                    if (tts?.isLanguageAvailable(l) ?: -1 < 0) tts?.language = java.util.Locale("es", "ES") else tts?.language = l
+                    ttsReady = true; tts?.speak(clean, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j")
+                }
+            }
+        } else if (ttsReady) tts?.speak(clean, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j")
+    }
+
+    private fun deliver(heard: String, reply: String, say: Boolean = true) {
+        js("window.onHeard&&onHeard(${q(heard)},true,${q(reply)})")
+        if (say) runOnUiThread { speak(reply) }
+    }
+
+    private fun handle(t: String) {
+        val r = try { runCommand(t) } catch (e: Exception) { "No pude hacerlo" }
+        if (r != "__ASK__") { deliver(t, r); return }
+        val key = getSharedPreferences("brain", MODE_PRIVATE).getString("gk", "") ?: ""
+        if (key.isEmpty()) { runOnUiThread { keyDialog() }; deliver(t, "Para conversar necesito tu clave gratuita de Gemini", false); return }
+        js("window.onThink&&onThink(${q(t)})")
+        Thread { deliver(t, askGemini(key, t)) }.start()
+    }
+
+    private fun askGemini(key: String, text: String): String {
+        chat.add("user" to text); while (chat.size > 8) chat.removeAt(0)
+        val contents = org.json.JSONArray()
+        chat.forEach { (role, tx) -> contents.put(JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", tx)))) }
+        val body = JSONObject().put("contents", contents)
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
+                "Eres Jarvis, el asistente personal de David dentro de su teléfono Android. Responde siempre en español, directo y breve (máximo 3 frases, sin markdown ni listas). Si te piden algo que solo el teléfono puede hacer y no está a tu alcance, dilo en una frase."))))
+        for (model in listOf("gemini-2.5-flash", "gemini-2.5-flash-lite")) {
+            try {
+                val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 25000; c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                val code = c.responseCode
+                if (code == 400 || code == 403) { chat.removeLastOrNull(); return "La clave de Gemini no funciona. Di «configurar cerebro» para cambiarla" }
+                if (code != 200) continue
+                val j = JSONObject(c.inputStream.bufferedReader().readText())
+                val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+                val ans = sb.toString().trim()
+                if (ans.isNotEmpty()) { chat.add("model" to ans); return ans }
+            } catch (e: Exception) {}
+        }
+        chat.removeLastOrNull()
+        return "No pude pensar ahora: revisa tu internet o el límite gratuito"
+    }
+
+    private fun keyDialog() {
+        val et = android.widget.EditText(this); et.hint = "Clave de Gemini (AIza…)"; et.setSingleLine(true)
+        android.app.AlertDialog.Builder(this).setTitle("Cerebro de Jarvis")
+            .setMessage("Pega aquí tu clave gratuita de Google AI Studio (aistudio.google.com/apikey).")
+            .setView(et)
+            .setPositiveButton("Guardar") { _, _ -> getSharedPreferences("brain", MODE_PRIVATE).edit().putString("gk", et.text.toString().trim()).apply(); Toast.makeText(this, "Clave guardada", Toast.LENGTH_SHORT).show() }
+            .setNegativeButton("Cancelar", null).show()
     }
 
     private fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
