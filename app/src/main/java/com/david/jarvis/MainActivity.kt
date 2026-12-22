@@ -478,11 +478,88 @@ class MainActivity : Activity() {
         .replace(Regex("wi[\\s-]*fi"), "wifi").replace(Regex("blue[\\s-]*tooth"), "bluetooth").replace("whats app", "whatsapp").replace("tik tok", "tiktok").replace(Regex("[¿?¡!,.]"), " ").replace(Regex("\\s+"), " ").trim()
     private fun q(s: String) = org.json.JSONObject.quote(s)
 
+
+    // ---- oído propio: graba, detecta silencio y transcribe con Gemini (evita el cuadro de Google) ----
+    @Volatile private var gemTok = 0
+    private fun wavOf(pcm: ByteArray, sr: Int): ByteArray {
+        val o = java.io.ByteArrayOutputStream(); val d = java.io.DataOutputStream(o)
+        fun le32(v: Int) { d.write(v and 255); d.write((v shr 8) and 255); d.write((v shr 16) and 255); d.write((v shr 24) and 255) }
+        fun le16(v: Int) { d.write(v and 255); d.write((v shr 8) and 255) }
+        d.writeBytes("RIFF"); le32(36 + pcm.size); d.writeBytes("WAVEfmt "); le32(16); le16(1); le16(1); le32(sr); le32(sr * 2); le16(2); le16(16)
+        d.writeBytes("data"); le32(pcm.size); d.write(pcm); return o.toByteArray()
+    }
+    private fun gemAudio(key: String, wav: ByteArray): String? {
+        val b64 = android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP)
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray()
+            .put(JSONObject().put("text", "Transcribe literalmente lo que se dice en este audio (español de Ecuador). Responde SOLO con la transcripción, sin comillas ni comentarios. Si no hay voz clara, no respondas nada."))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", b64))))))
+            .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 120))
+        for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash")) {
+            try {
+                val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"; c.connectTimeout = 6000; c.readTimeout = 15000; c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                if (c.responseCode == 200) {
+                    val j = JSONObject(c.inputStream.bufferedReader().readText())
+                    val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                    val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+                    return sb.toString().trim().trim('"')
+                }
+            } catch (_: Exception) {}
+        }
+        return null
+    }
+    private fun startGemListen() {
+        val key = bp().getString("gk", "") ?: ""
+        stopListen(); val tok = ++gemTok
+        js("window.onListen&&onListen()")
+        Thread {
+            val sr = 16000
+            val minBuf = android.media.AudioRecord.getMinBufferSize(sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
+            val rec = try { android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 8192)) } catch (e: Exception) { null }
+            if (rec == null || rec.state != android.media.AudioRecord.STATE_INITIALIZED) { js("window.onHeardErr&&onHeardErr('No pude abrir el micrófono')"); return@Thread }
+            val out = java.io.ByteArrayOutputStream(); val buf = ShortArray(320)
+            var floor = -1.0; var started = false; var silentMs = 0; var speechMs = 0; val t0 = System.currentTimeMillis()
+            rec.startRecording()
+            try {
+                while (gemTok == tok) {
+                    val n = rec.read(buf, 0, buf.size); if (n <= 0) continue
+                    var sum = 0.0; val bb = ByteArray(n * 2)
+                    for (i in 0 until n) { sum += buf[i] * buf[i].toDouble(); bb[2 * i] = (buf[i].toInt() and 255).toByte(); bb[2 * i + 1] = ((buf[i].toInt() shr 8) and 255).toByte() }
+                    out.write(bb)
+                    val rms = Math.sqrt(sum / n); val el = System.currentTimeMillis() - t0
+                    if (el < 300) floor = if (floor < 0) rms else floor * 0.8 + rms * 0.2
+                    js("window.onMic&&onMic(${(20 * Math.log10(rms + 1) - 30) / 5})")
+                    val thr = maxOf(floor.coerceAtLeast(0.0) * 2.5, 450.0)
+                    if (rms > thr) { started = true; silentMs = 0; speechMs += 20 } else if (started) silentMs += 20
+                    if (started && silentMs >= 900) break
+                    if (!started && el > 6500) break
+                    if (el > 14000) break
+                }
+            } finally { try { rec.stop() } catch (_: Exception) {}; rec.release() }
+            if (gemTok != tok) return@Thread
+            if (!started || speechMs < 120) {
+                runOnUiThread { if (quietNext) { quietNext = false; askState = null; js("window.onListenEnd&&onListenEnd()") } else js("window.onHeardErr&&onHeardErr('No te escuché')") }
+                return@Thread
+            }
+            js("window.onThink&&onThink('')")
+            val text = gemAudio(key, wavOf(out.toByteArray(), sr))
+            if (gemTok != tok) return@Thread
+            if (text == null) { js("window.onHeardErr&&onHeardErr('Sin internet para la voz')"); return@Thread }
+            if (text.isEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return@Thread }
+            quietNext = false
+            js("window.onHeard&&onHeard(${q(text)},false)")
+            runOnUiThread { handle(text) }
+        }.start()
+    }
+
     private val vLangs = listOf("es-EC", "es-419", "es-MX", "es-US", "es-ES")
     private fun startListen(useGoogle: Boolean = true, li: Int = bp().getInt("vlang", 0)) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 9); return
         }
+        if (bp().getString("stt", "native") == "gemini" && !(bp().getString("gk", "") ?: "").isEmpty()) { startGemListen(); return }
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { js("window.onHeardErr&&onHeardErr('Sin reconocimiento de voz en este teléfono')"); return }
         stopListen()
         val g = android.content.ComponentName("com.google.android.googlequicksearchbox", "com.google.android.voicesearch.serviceapi.GoogleRecognitionService")
@@ -497,6 +574,7 @@ class MainActivity : Activity() {
             override fun onEndOfSpeech() {}
             override fun onError(e: Int) {
                 if (e == android.speech.SpeechRecognizer.ERROR_CLIENT || e == 12 || e == 13) {
+                    if (!(bp().getString("gk", "") ?: "").isEmpty()) { bp().edit().putString("stt", "gemini").apply(); runOnUiThread { startGemListen() }; return }
                     if (li + 1 < vLangs.size && (e == 12 || e == 13 || li < 2)) { runOnUiThread { startListen(useGoogle, li + 1) }; return }
                     if (googleOk) { runOnUiThread { startListen(false, 0) }; return }
                     runOnUiThread { Toast.makeText(this@MainActivity, "Voz propia no disponible (código $e); uso el cuadro de Google", Toast.LENGTH_LONG).show(); voiceDialog() }; return
@@ -549,7 +627,7 @@ class MainActivity : Activity() {
         handle(t)
     }
 
-    private fun stopListen() { try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
+    private fun stopListen() { gemTok++; try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
 
     /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
     private fun runCommand(raw: String): String {
