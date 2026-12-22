@@ -70,8 +70,8 @@ object Actions {
         c, code, Intent(c, cls).setPackage(c.packageName),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-    private fun at(hour: Int): Long = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    private fun at(hour: Int, min: Int = 0): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, min); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
     }.timeInMillis
 
@@ -80,11 +80,12 @@ object Actions {
         if (!am.canScheduleExactAlarms()) return
         am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at(23), pi(c, 23, NocheReceiver::class.java))
         am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at(6), pi(c, 6, DiaReceiver::class.java))
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at(23, 30), pi(c, 2330, LateReceiver::class.java))
     }
 
     fun cancel(c: Context) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.cancel(pi(c, 23, NocheReceiver::class.java)); am.cancel(pi(c, 6, DiaReceiver::class.java))
+        am.cancel(pi(c, 23, NocheReceiver::class.java)); am.cancel(pi(c, 6, DiaReceiver::class.java)); am.cancel(pi(c, 2330, LateReceiver::class.java))
     }
 }
 
@@ -112,5 +113,26 @@ class UpdatedReceiver : BroadcastReceiver() {
         if (Settings.canDrawOverlays(c)) {
             try { c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         }
+    }
+}
+
+/** 23:30: si sigues en una app de redes, te avisa una sola vez por noche (solo cuenta uso, no mira contenido). */
+class LateReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        if (!Actions.autoOn(c)) return
+        Actions.schedule(c)
+        try {
+            val social = setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.instagram.android", "com.facebook.katana", "com.google.android.youtube", "com.twitter.android")
+            val um = c.getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val now = System.currentTimeMillis()
+            val ev = um.queryEvents(now - 15 * 60000, now)
+            val e = android.app.usage.UsageEvents.Event(); var hit: String? = null
+            while (ev.hasNextEvent()) { ev.getNextEvent(e); if (e.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED && e.packageName in social) hit = e.packageName }
+            if (hit == null) return
+            if (android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(android.app.NotificationChannel("jarvis", "Avisos de Jarvis", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.notify(23, android.app.Notification.Builder(c, "jarvis").setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Ya son las 23:30").setContentText("Sigues con el teléfono. Mañana te lo agradeces: a dormir.").build())
+        } catch (_: Exception) {}
     }
 }

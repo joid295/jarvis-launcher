@@ -83,7 +83,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 #page2{background:linear-gradient(180deg,#02080c,#030d13);transform:translateX(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);overflow:hidden;visibility:hidden}
 #page2.open{transform:none;visibility:visible}
 .p2h{position:absolute;left:60px;right:60px;top:150px;display:flex;justify-content:space-between;align-items:baseline;color:#8FD3E3;font-size:34px;letter-spacing:.3em;font-weight:700}.p2h small{font-size:20px;letter-spacing:.2em;color:#5FB2C6;font-weight:400}
-.card{position:absolute;left:60px;right:60px;padding:30px 38px}
+.card{position:absolute;left:60px;right:60px;padding:30px 38px}.mb{flex:1;text-align:center;font-size:40px;line-height:84px;height:84px;border:2px solid #2C8CA5;background:rgba(40,130,155,.14);color:#A7E3F0;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}.mb:active{opacity:.55}
 .card .k{font-size:22px;letter-spacing:.3em;color:#5FB2C6}
 .card .v{font-size:50px;font-weight:700;color:#E8FAFF;letter-spacing:.04em;margin-top:6px}
 .card .s{font-size:25px;letter-spacing:.08em;color:#A7E3F0;margin-top:8px;line-height:1.35}
@@ -400,12 +400,9 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
   return '<svg viewBox="0 0 462 96" width="462" height="96">'+h+'</svg>'}
  p.innerHTML='<div class="p2h"><span>PANEL 2</span><small>◂ DESLIZA PARA VOLVER</small></div>'+
  '<div class="card l1" style="top:240px;height:410px" id="cF"><div id="fR" style="position:absolute;left:34px;top:54px"></div><div style="position:absolute;left:400px;top:38px;right:38px"><div class="k">ENFOQUE</div><div class="v" id="fV">INACTIVO</div><div class="s" id="fS" style="margin-top:14px"></div></div><div class="hbtn" id="fB"><svg viewBox="0 0 100 100" width="170" height="170"><polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="rgba(255,176,32,.16)" stroke="#C98A1A" stroke-width="2.5" style="filter:drop-shadow(0 0 5px #C98A1A)"/><text id="fBt" x="50" y="58" text-anchor="middle" font-family="Q" font-weight="700" font-size="30" fill="#FFD27A">▶</text></svg></div></div>'+
- '<div class="card l1" style="top:680px;height:300px;left:60px;width:300px;right:auto;padding:0;text-align:center" id="cB"><div class="k" style="padding-top:24px">BATERÍA</div><div id="bR" style="margin-top:6px"></div></div>'+
- '<div class="card l1" style="top:680px;height:300px;left:390px;width:300px;right:auto;padding:0;text-align:center" id="cN"><div class="k" style="padding-top:24px">AVISOS</div><div id="nH" style="margin-top:6px"></div></div>'+
- '<div class="card l2" style="top:680px;height:300px;left:720px;width:300px;right:auto;padding:0;text-align:center" id="cE"><div class="k" style="padding-top:24px">AGENDA HOY</div><div id="eH" style="margin-top:6px"></div></div>'+
- '<div class="card l1" style="top:1010px;height:420px" id="cR"><div class="k">RACHAS · ESTA SEMANA</div><div id="rL" style="margin-top:14px"></div></div>'+
- '<div class="card l1" style="top:1460px;height:350px" id="cI"><div class="k">IDEAS POR VOZ</div><div class="hbtn" id="iB" style="top:12px;right:30px"><svg viewBox="0 0 100 100" width="120" height="120"><polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="rgba(40,130,155,.2)" stroke="#3AA9C4" stroke-width="2.5"/><text x="50" y="62" text-anchor="middle" font-size="34" fill="#A7E3F0">🎙</text></svg></div><div id="iL" style="margin-top:12px;width:800px"></div></div>'+
- '<div class="card l2" style="top:1840px;height:310px" id="cA"><div class="k">AHORRO</div><div id="aR" style="position:absolute;left:34px;top:70px"></div><div style="position:absolute;left:310px;top:70px;right:38px"><div class="v" id="aV">DEFINE TU META</div><div class="s" id="aS">TOCA PARA EDITAR</div><div id="aB" style="margin-top:18px"></div></div></div>';
+ '<div class="card l2" style="top:680px;height:300px" id="cM"><div class="k">REPRODUCTOR</div><div class="v" id="mV" style="font-size:44px;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">NADA SONANDO</div><div class="s" id="mS" style="margin-top:6px"></div><div style="position:absolute;left:38px;right:38px;bottom:26px;display:flex;gap:22px"><div class="mb" id="mP">◂◂</div><div class="mb" id="mT" style="flex:1.6;color:#FFD27A;border-color:#C98A1A">▶</div><div class="mb" id="mN">▸▸</div></div></div>'+
+ '<div class="card l1" style="top:1010px;height:350px" id="cI"><div class="k">IDEAS POR VOZ</div><div class="hbtn" id="iB" style="top:12px;right:30px"><svg viewBox="0 0 100 100" width="120" height="120"><polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="rgba(40,130,155,.2)" stroke="#3AA9C4" stroke-width="2.5"/><text x="50" y="62" text-anchor="middle" font-size="34" fill="#A7E3F0">🎙</text></svg></div><div id="iL" style="margin-top:12px;width:800px"></div></div>'+
+ '<div class="card l2" style="top:1390px;height:310px" id="cA"><div class="k">AHORRO</div><div id="aR" style="position:absolute;left:34px;top:70px"></div><div style="position:absolute;left:310px;top:70px;right:38px"><div class="v" id="aV">DEFINE TU META</div><div class="s" id="aS">TOCA PARA EDITAR</div><div id="aB" style="margin-top:18px"></div></div></div>';
  st.appendChild(p);
  function hhmm(ms){const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())}
  function usage(n){const a=JSON.parse(localStorage.getItem('happs_'+n)||'[]');if(!a.length)return 'none';try{const w=JSON.parse(call('usageWeek',a.join(',')));return w}catch(e){return null}}
@@ -417,15 +414,10 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
   $('fS').innerHTML=(o.on?'SIN AVISOS NI SONIDO<br>DESDE LAS '+hhmm(o.since):'SILENCIA AVISOS Y SONIDO<br>PARA ESTUDIAR')+'<br><span style="color:#5FB2C6">META DIARIA · '+g+' MIN</span>';
   $('fBt').textContent=o.on?'■':'▶'}
  $('fB').onclick=()=>{let o={};try{o=JSON.parse(call('focusState')||'{}')}catch(e){}T(call('focus',!o.on));renderF()};
- function renderR(){let n={};try{n=JSON.parse(call('notifs')||'{}')}catch(e){}
-  const bat=info&&info.battery>=0?info.battery:0;
-  $('bR').innerHTML=ring(bat/100,190,bat+'%',info&&info.charging?'CARGANDO':'',info&&info.charging?AM:(bat<=20?'#FF6B5C':CY),24);
-  $('nH').innerHTML=hexn(n.perm&&n.count>=0?n.count:'--',n.perm?'PENDIENTES':'SIN ACCESO',CY);
-  let ev={};try{ev=JSON.parse(call('nextEvent')||'{}')}catch(e){}
-  $('eH').innerHTML=hexn(ev.perm?(ev.today||0):'--',ev.perm&&ev.event?(ev.event.allDay?'TODO EL DÍA':hhmm(ev.event.begin)):'EVENTOS',AM);
-  let h='';HC.forEach((x,i)=>{const w=usage(x.n);const fl=Array.isArray(w)?w.map(v=>v>=x.g):new Array(7).fill(false);const c=fl.filter(Boolean).length;
-   h+='<div style="position:absolute;left:38px;top:'+(78+i*110)+'px;width:260px;font-size:28px;letter-spacing:.2em;font-weight:700;color:#E8FAFF;line-height:92px">'+x.n+'</div><div style="position:absolute;left:300px;top:'+(76+i*110)+'px">'+hrow(fl,TI())+'</div><div style="position:absolute;right:38px;top:'+(78+i*110)+'px;font-size:40px;font-weight:700;line-height:92px;color:'+(c?AL:'#5FB2C6')+'">'+(Array.isArray(w)?c+'/7':'—')+'</div>'});
-  $('rL').innerHTML=h}
+ function renderM(){let m={};try{m=JSON.parse(call('media')||'{}')}catch(e){}
+  $('mV').textContent=m.active&&m.title?m.title:'NADA SONANDO';$('mS').textContent=m.active&&m.title?(m.artist||''):'ABRE TU MÚSICA Y APARECE AQUÍ';$('mT').textContent=m.playing?'❚❚':'▶';$('cM').style.opacity=m.active?1:.7}
+ $('mP').onclick=()=>{call('mediaCmd','prev');setTimeout(renderM,500)};$('mN').onclick=()=>{call('mediaCmd','next');setTimeout(renderM,500)};$('mT').onclick=()=>{call('mediaToggle');setTimeout(renderM,400)};
+ $('mV').onclick=()=>{if(window.__media&&window.openPlayer){window.openPlayer()}};
  function renderI(){let a=[];try{a=JSON.parse(call('ideas')||'[]')}catch(e){}const box=$('iL');box.innerHTML='';
   if(!a.length){box.innerHTML='<div class="s" style="margin-top:50px">DILE A JARVIS: «IDEA, …» Y LA GUARDA AQUÍ</div>';return}
   a.slice(0,4).forEach((x,i)=>{const d=document.createElement('div');d.className='idea';const dt=new Date(x.at);d.innerHTML='<em>'+pad(dt.getDate())+'/'+pad(dt.getMonth()+1)+'</em><span></span>';d.querySelector('span').textContent=x.t;
@@ -440,7 +432,7 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
  window.onAsk=(id,v)=>{const a=aget();if(id==='ah_n'){a.n=v;localStorage.setItem('ahorro',JSON.stringify(a));call('ask','ah_m','Meta total en dólares',a.m||'')}
   else if(id==='ah_m'){a.m=parseFloat(v.replace(',','.'))||0;localStorage.setItem('ahorro',JSON.stringify(a));call('ask','ah_s','Ahorrado hasta hoy en dólares',a.s||0)}
   else if(id==='ah_s'){a.s=parseFloat(v.replace(',','.'))||0;localStorage.setItem('ahorro',JSON.stringify(a));renderA()}};
- function all(){renderF();renderR();renderI();renderA()}
+ function all(){renderF();renderM();renderI();renderA()}
  function openP2(){p.classList.add('open');all()}
  function closeP2(){p.classList.remove('open')}
  window.openP2=openP2;

@@ -98,15 +98,33 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) { iconCache.clear(); try { web.freeMemory() } catch (_: Exception) {} }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideStatusBar()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        resumedNow = false
+        stopListen()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        visible = false
+        web.postDelayed({ if (!visible) try { web.onPause(); web.pauseTimers() } catch (_: Exception) {} }, 4000)
     }
 
     override fun onResume() {
         super.onResume()
         hideStatusBar()
         visible = true; resumedNow = true
+        try { web.onResume(); web.resumeTimers() } catch (_: Exception) {}
         web.postDelayed({
             if (!visible) return@postDelayed
             autoSetup()
