@@ -103,7 +103,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 
  <div class="agbd"></div><div class="agin"></div>
  <div class="agenda" id="agenda"><b id="agt">--:--</b><div class="t"><span id="agn">CARGANDO</span><small id="ags"></small></div></div>
- <div class="l1 voice" id="voice"><div class="dot"></div><div class="n">JARVIS</div><div class="wave" id="wave"></div><div class="chip" id="chipNoche"><i style="display:inline-block;width:22px;height:22px;border-radius:50%;border:3px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%);vertical-align:-3px;margin-right:12px"></i>NOCHE</div></div>
+ <div class="l1 voice" id="voice"><div class="dot"></div><div class="n">JARVIS</div><div class="wave" id="wave"></div><div class="chip" id="chipNoche"><i style="display:inline-block;width:22px;height:22px;border-radius:50%;border:3px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%);vertical-align:-3px;margin-right:12px"></i><span id="chipTxt">NOCHE</span></div></div>
 
  <div class="dock" id="dock"></div>
  <div class="brow">
@@ -133,7 +133,7 @@ const GB=1024*1024*1024;
 const mock={info:()=>JSON.stringify({storageTotal:512*GB*0.93,storageFree:422*GB,ramTotal:7.6*GB,net:'wifi',battery:60}),
  nextEvent:()=>JSON.stringify({perm:true,today:1,event:{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false}}),
  apps:()=>JSON.stringify(['Calculadora','Calendario','Cámara','Chrome','Claude','Contactos','Galería','Mensajes','Reloj','Teléfono','TikTok','WhatsApp','YouTube Music'].map(n=>({name:n,pkg:'x.'+n}))),
- icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},noche:()=>'ok',lastCrash:()=>'',clearCrash:()=>{},logJs:()=>{},nocheAuto:()=>'on',nocheAutoState:()=>false,homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{},navInset:()=>126,appInfo:()=>{}};
+ icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},noche:()=>'ok',dia:()=>'ok',isNight:()=>false,lastCrash:()=>'',clearCrash:()=>{},logJs:()=>{},nocheAuto:()=>'on',nocheAutoState:()=>false,homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{},navInset:()=>126,appInfo:()=>{}};
 const B=window.Jarvis||mock;
 function call(n,...a){try{return B[n](...a)}catch(e){return null}}
 function pt(cx,cy,r,deg){const a=deg*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]}
@@ -229,7 +229,7 @@ function renderNotifs(){let o={};try{o=JSON.parse(call('notifs')||'{}')}catch(e)
  else{window.__needNotif=false;el.style.color=o.count>0?'#FFC04D':'#5FB2C6';el.textContent=o.count<0?'AVISOS CONECTANDO…':o.count===0?'SIN AVISOS PENDIENTES':o.count+(o.count==1?' AVISO PENDIENTE':' AVISOS PENDIENTES')}}
 document.getElementById('notif').addEventListener('click',()=>{if(window.__needNotif)call('requestNotifs')});
 setInterval(()=>{if(!document.hidden)renderNotifs()},15000);
-function refreshAll(){fit();renderNotifs();tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
+function refreshAll(){fit();window.paintChip&&paintChip();renderNotifs();tickClock();renderInfo();renderAgenda();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
 window.refreshAll=refreshAll;
 
 // ---------- dock y barra ----------
@@ -254,9 +254,10 @@ const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=documen
 document.getElementById('voice').addEventListener('click',e=>{if(e.target.closest('#chipNoche'))return;call('assistant')});
 (function(){const c=document.getElementById('chipNoche');let tm=null,fired=false;
  function paint(){c.style.opacity=1;c.title=''}
- c.addEventListener('pointerdown',e=>{e.stopPropagation();fired=false;tm=setTimeout(()=>{fired=true;if(navigator.vibrate)navigator.vibrate(40);const r=call('nocheAuto');call('toast',r==='on'?'Modo noche automático: cada día a las 23:00':r==='off'?'Modo noche automático: apagado':'Activa «Alarmas y recordatorios» para Jarvis y mantén pulsado otra vez')},800)});
+ c.addEventListener('pointerdown',e=>{e.stopPropagation();fired=false;tm=setTimeout(()=>{fired=true;if(navigator.vibrate)navigator.vibrate(40);const r=call('nocheAuto');call('toast',r==='on'?'Automático: noche a las 23:00 y día a las 6:00':r==='off'?'Modo noche automático: apagado':'Activa «Alarmas y recordatorios» para Jarvis y mantén pulsado otra vez')},800)});
  ['pointerup','pointercancel','pointerleave'].forEach(t=>c.addEventListener(t,()=>clearTimeout(tm)));
- c.addEventListener('click',e=>{e.stopPropagation();if(fired)return;const r=call('noche');call('toast',r==='ok'?'Modo noche activado':r==='perm:write'?'Permite «Modificar ajustes del sistema» para Jarvis y vuelve a tocar':r==='perm:dnd'?'Permite «No molestar» para Jarvis y vuelve a tocar':'No se pudo activar')})})();
+ window.paintChip=()=>{const n=call('isNight')===true||call('isNight')==='true';document.getElementById('chipTxt').textContent=n?'DÍA':'NOCHE'};
+ c.addEventListener('click',e=>{e.stopPropagation();if(fired)return;const n=call('isNight')===true||call('isNight')==='true';const r=n?call('dia'):call('noche');setTimeout(paintChip,150);call('toast',r==='ok'?(n?'Modo día activado':'Modo noche activado'):r==='perm:write'?'Permite «Modificar ajustes del sistema» para Jarvis y vuelve a tocar':r==='perm:dnd'?'Permite «No molestar» para Jarvis y vuelve a tocar':'No se pudo activar')})})();
 document.getElementById('agenda').addEventListener('click',()=>{if(window.__needCal)call('requestCalendar')});
 // mantener pulsada la fecha: ajustes para cambiar de launcher (salida de emergencia)
 (function(){let tm;const el=document.getElementById('topbar');el.addEventListener('touchstart',()=>{tm=setTimeout(()=>call('homeSettings'),900)});['touchend','touchmove','touchcancel'].forEach(ev=>el.addEventListener(ev,()=>clearTimeout(tm)))})();

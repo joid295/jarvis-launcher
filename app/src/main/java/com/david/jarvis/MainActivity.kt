@@ -292,6 +292,16 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun dia(): String {
+            val m = Actions.missing(this@MainActivity)
+            if (m.isNotEmpty()) { runOnUiThread { Actions.openPermission(this@MainActivity, m) }; return "perm:" + m }
+            return if (Actions.dia(this@MainActivity)) "ok" else "fail"
+        }
+
+        @JavascriptInterface
+        fun isNight(): Boolean = Actions.isNight(this@MainActivity)
+
+        @JavascriptInterface
         fun nocheAuto(): String {
             val a = this@MainActivity.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
             if (!Actions.autoOn(this@MainActivity)) {

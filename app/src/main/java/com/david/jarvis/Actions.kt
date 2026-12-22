@@ -41,8 +41,23 @@ object Actions {
         (c.getSystemService(Context.AUDIO_SERVICE) as AudioManager).setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+        prefs(c).edit().putBoolean("night", true).apply()
         return true
     }
+
+    /** Modo día: brillo automático, volumen multimedia al 40%, sin No molestar. */
+    fun dia(c: Context): Boolean {
+        if (missing(c).isNotEmpty()) return false
+        Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
+        val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, (am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 0.4).toInt(), 0)
+        (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        prefs(c).edit().putBoolean("night", false).apply()
+        return true
+    }
+
+    fun isNight(c: Context) = prefs(c).getBoolean("night", false)
 
     fun autoOn(c: Context) = prefs(c).getBoolean("nocheAuto", false)
 
@@ -51,28 +66,37 @@ object Actions {
         if (on) schedule(c) else cancel(c)
     }
 
-    private fun pi(c: Context) = PendingIntent.getBroadcast(
-        c, 23, Intent(c, NocheReceiver::class.java).setPackage(c.packageName),
+    private fun pi(c: Context, code: Int, cls: Class<*>) = PendingIntent.getBroadcast(
+        c, code, Intent(c, cls).setPackage(c.packageName),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun at(hour: Int): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+    }.timeInMillis
 
     fun schedule(c: Context) {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (!am.canScheduleExactAlarms()) return
-        val t = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
-        }
-        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.timeInMillis, pi(c))
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at(23), pi(c, 23, NocheReceiver::class.java))
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at(6), pi(c, 6, DiaReceiver::class.java))
     }
 
     fun cancel(c: Context) {
-        (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pi(c))
+        val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(pi(c, 23, NocheReceiver::class.java)); am.cancel(pi(c, 6, DiaReceiver::class.java))
     }
 }
 
 class NocheReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (Actions.autoOn(c)) { Actions.noche(c); Actions.schedule(c) }
+    }
+}
+
+class DiaReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        if (Actions.autoOn(c)) { Actions.dia(c); Actions.schedule(c) }
     }
 }
 
