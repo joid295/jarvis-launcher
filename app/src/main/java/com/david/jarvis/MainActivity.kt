@@ -77,6 +77,7 @@ class MainActivity : Activity() {
             override fun onReceive(c: Context, i: Intent) { Updater.installIfReady(c) }
         }, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         web.loadUrl("file:///android_asset/index.html")
+        web.postDelayed({ initTts() }, 2500)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -249,6 +250,9 @@ class MainActivity : Activity() {
         }
         return when {
             has("configurar cerebro", "configura el cerebro", "clave de gemini", "cambiar clave") -> { runOnUiThread { keyDialog() }; "Pega tu clave de Gemini" }
+            has("cambiar voz", "cambia la voz", "otra voz", "cambia de voz") -> nextVoice()
+            has("habla mas rapido", "mas rapido", "habla rapido") && has("habla", "voz", "rapido") -> setRate(0.15f)
+            has("habla mas despacio", "mas despacio", "mas lento", "habla lento") -> setRate(-0.15f)
             has("modo noche", "a dormir", "buenas noches", "voy a dormir", "me duermo", "hora de dormir") -> act({ Actions.noche(it) }, "Modo noche activado")
             has("modo dia", "buenos dias", "ya desperte", "me desperte", "despierta") -> act({ Actions.dia(it) }, "Modo día activado")
             has("linterna", "flash", "lampara", "luz del celular", "alumbra", "ilumina") -> try {
@@ -322,22 +326,49 @@ class MainActivity : Activity() {
     private var ttsReady = false
     private val chat = ArrayList<Pair<String, String>>()
 
+    private var pending: String? = null
+    private fun voices() = (tts?.voices ?: emptySet()).filter { it.locale.language == "es" && !it.features.contains("notInstalled") }.sortedBy { it.name }
+
+    private fun initTts() {
+        if (tts != null) return
+        val prefs = getSharedPreferences("brain", MODE_PRIVATE)
+        val listener = android.speech.tts.TextToSpeech.OnInitListener { st ->
+            if (st != android.speech.tts.TextToSpeech.SUCCESS) return@OnInitListener
+            val t = tts ?: return@OnInitListener
+            val saved = prefs.getString("voice", null)
+            val v = voices().firstOrNull { it.name == saved } ?: voices().filter { it.locale.country in listOf("US", "MX", "EC", "419", "CO") }.maxByOrNull { it.quality } ?: voices().maxByOrNull { it.quality }
+            if (v != null) t.voice = v else t.language = java.util.Locale("es", "ES")
+            t.setSpeechRate(prefs.getFloat("rate", 1.05f))
+            ttsReady = true
+            pending?.let { t.speak(it, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j"); pending = null }
+        }
+        tts = try { android.speech.tts.TextToSpeech(this, listener, "com.google.android.tts") } catch (e: Exception) { android.speech.tts.TextToSpeech(this, listener) }
+    }
+
     private fun speak(t: String) {
         val clean = t.replace(Regex("[*_#`]"), "")
-        if (tts == null) {
-            tts = android.speech.tts.TextToSpeech(this) { st ->
-                if (st == android.speech.tts.TextToSpeech.SUCCESS) {
-                    val l = java.util.Locale("es", "EC")
-                    if (tts?.isLanguageAvailable(l) ?: -1 < 0) tts?.language = java.util.Locale("es", "ES") else tts?.language = l
-                    ttsReady = true; tts?.speak(clean, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j")
-                }
-            }
-        } else if (ttsReady) tts?.speak(clean, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j")
+        initTts()
+        if (ttsReady) tts?.speak(clean, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j") else pending = clean
+    }
+
+    private fun nextVoice(): String {
+        initTts(); val vs = voices(); if (vs.isEmpty()) return "No encuentro otras voces en español"
+        val prefs = getSharedPreferences("brain", MODE_PRIVATE)
+        val i = (vs.indexOfFirst { it.name == (tts?.voice?.name ?: prefs.getString("voice", "")) } + 1) % vs.size
+        tts?.voice = vs[i]; prefs.edit().putString("voice", vs[i].name).apply()
+        speak("Esta es mi nueva voz, número ${i + 1} de ${vs.size}")
+        return "Voz ${i + 1} de ${vs.size}"
+    }
+
+    private fun setRate(delta: Float): String {
+        initTts(); val prefs = getSharedPreferences("brain", MODE_PRIVATE)
+        val r = (prefs.getFloat("rate", 1.05f) + delta).coerceIn(0.6f, 1.8f)
+        prefs.edit().putFloat("rate", r).apply(); tts?.setSpeechRate(r); speak("Así hablo ahora"); return "Velocidad " + "%.2f".format(r)
     }
 
     private fun deliver(heard: String, reply: String, say: Boolean = true) {
         js("window.onHeard&&onHeard(${q(heard)},true,${q(reply)})")
-        if (say) runOnUiThread { speak(reply) }
+        if (say && !reply.startsWith("Abriendo")) runOnUiThread { speak(reply) }
     }
 
     private fun handle(t: String) {
@@ -354,8 +385,9 @@ class MainActivity : Activity() {
         val contents = org.json.JSONArray()
         chat.forEach { (role, tx) -> contents.put(JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", tx)))) }
         val body = JSONObject().put("contents", contents)
+            .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 400))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
-                "Eres Jarvis, el asistente personal de David dentro de su teléfono Android. Responde siempre en español, directo y breve (máximo 3 frases, sin markdown ni listas). Si te piden algo que solo el teléfono puede hacer y no está a tu alcance, dilo en una frase."))))
+                "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono Android. Hablas en español latinoamericano, tuteando, con la elegancia serena y el humor seco del Jarvis de las películas: educado, ingenioso, nunca empalagoso. Vas al grano: normalmente 1 a 3 frases, porque tus respuestas se leen en voz alta; si David pide explicar o profundizar, puedes extenderte hasta unas 6 frases. Nunca uses markdown, listas, asteriscos ni emojis. David estudia Odontología, así que si pregunta por temas de salud o estudio, responde con precisión técnica. No inventes datos: si no sabes algo, dilo. No tienes acceso a sus apps ni a su teléfono más allá de las órdenes que ya ejecuta Jarvis; si te piden una acción del teléfono que no puedes hacer, dilo en una frase."))))
         for (model in listOf("gemini-2.5-flash", "gemini-2.5-flash-lite")) {
             try {
                 val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
