@@ -7,6 +7,14 @@ import android.service.notification.StatusBarNotification
 class NotifService : NotificationListenerService() {
     companion object {
         @Volatile var inst: NotifService? = null
+        fun byPkg(): Map<String, Int> {
+            val s = inst ?: return emptyMap()
+            return try {
+                s.activeNotifications.filter { n: StatusBarNotification ->
+                    !n.isOngoing && n.packageName != s.packageName && (n.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0
+                }.groupingBy { it.packageName }.eachCount()
+            } catch (e: Exception) { emptyMap() }
+        }
         fun count(): Int {
             val s = inst ?: return -1
             return try {

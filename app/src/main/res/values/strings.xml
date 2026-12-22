@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="access_desc">Permite a Jarvis ejecutar órdenes por voz: bloquear, captura, atrás, tocar un botón por su nombre. Jarvis no guarda ni envía lo que hay en pantalla.</string>
+</resources>

@@ -166,6 +166,42 @@ class MainActivity : Activity() {
     // ---------- voz y órdenes ----------
     private var recognizer: android.speech.SpeechRecognizer? = null
 
+    private fun dockCandidates(id: String) = when (id) {
+        "phone" -> listOf("com.truecaller")
+        "tiktok" -> listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
+        "notes" -> listOf("com.hihonor.notepad", "com.hihonor.notes", "com.example.android.notepad", "com.google.android.keep")
+        else -> emptyList()
+    }
+
+    private fun bp() = getSharedPreferences("brain", MODE_PRIVATE)
+
+    /** Modo enfoque: No molestar solo alarmas + volumen 0; al terminar se restaura lo anterior. */
+    private fun setFocus(on: Boolean): String {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (!nm.isNotificationPolicyAccessGranted) { Actions.openPermission(this, "dnd"); return "Falta el permiso de No molestar" }
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val p = bp()
+        if (on) {
+            if (!p.getBoolean("focusOn", false)) p.edit().putInt("fFilter", nm.currentInterruptionFilter).putInt("fVol", am.getStreamVolume(AudioManager.STREAM_MUSIC)).apply()
+            nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS); am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+            p.edit().putBoolean("focusOn", true).putLong("focusSince", System.currentTimeMillis()).apply()
+            return "Enfoque activado. Sin interrupciones"
+        }
+        nm.setInterruptionFilter(p.getInt("fFilter", android.app.NotificationManager.INTERRUPTION_FILTER_ALL)); am.setStreamVolume(AudioManager.STREAM_MUSIC, p.getInt("fVol", 5), 0)
+        p.edit().putBoolean("focusOn", false).apply()
+        return "Enfoque terminado"
+    }
+
+    private fun needAccess(): String { try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}; return "Activa «Jarvis» en Accesibilidad para esto" }
+    private fun acc(f: (JarvisAccess) -> String): String = JarvisAccess.inst?.let(f) ?: needAccess()
+
+    private fun addIdea(t: String) {
+        val a = try { JSONArray(bp().getString("ideas", "[]")) } catch (e: Exception) { JSONArray() }
+        val n = JSONArray(); n.put(JSONObject().put("t", t.trim()).put("at", System.currentTimeMillis()))
+        for (i in 0 until minOf(a.length(), 29)) n.put(a.get(i))
+        bp().edit().putString("ideas", n.toString()).apply()
+    }
+
     private fun media(code: Int) {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
@@ -253,7 +289,24 @@ class MainActivity : Activity() {
             val m = Actions.missing(this); if (m.isNotEmpty()) return perm(m)
             return if (f(this)) ok else "No se pudo"
         }
+        val ideaM = Regex("^\\s*(idea|anota|apunta|nota|guarda la idea)\\b\\s*[:,]?\\s*(.+)", RegexOption.IGNORE_CASE).find(raw)
         return when {
+            ideaM != null -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
+            has("termina el enfoque", "fin del enfoque", "desactiva el enfoque", "ya termine de estudiar", "termine de estudiar", "salir del modo estudio", "quita el modo estudio") -> setFocus(false)
+            has("bloquea", "bloquear", "apaga la pantalla") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN); "Bloqueado" }
+            has("captura de pantalla", "pantallazo", "haz una captura", "toma una captura") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT); "Captura tomada" }
+            has("ve atras", "vuelve atras", "da atras", "regresa") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); "Atrás" }
+            has("ve al inicio", "pantalla de inicio", "ir al inicio") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); "Inicio" }
+            has("apps recientes", "aplicaciones recientes", "recientes") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS); "Recientes" }
+            has("abre las notificaciones", "abre notificaciones", "baja las notificaciones", "panel de notificaciones") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); "Notificaciones" }
+            has("ajustes rapidos", "panel rapido") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS); "Ajustes rápidos" }
+            has("desplaza abajo", "desplazate abajo", "scroll abajo", "baja la pagina") -> acc { it.swipe(true); "Desplazando" }
+            has("desplaza arriba", "desplazate arriba", "scroll arriba", "sube la pagina") -> acc { it.swipe(false); "Desplazando" }
+            Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\b").containsMatchIn(t) -> {
+                val b = t.replace(Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\s+(el\\s+|la\\s+|en\\s+)?(boton\\s+)?"), "").trim()
+                acc { if (it.clickText(b)) "Toqué «$b»" else "No veo «$b» en pantalla" }
+            }
+            has("activa el control total", "activar control total", "activa el control", "permiso de accesibilidad") -> { if (JarvisAccess.inst != null) "El control ya está activo" else needAccess() }
             has("configurar cerebro", "configura el cerebro", "clave de gemini", "cambiar clave") -> { runOnUiThread { keyDialog() }; "Pega tu clave de Gemini" }
             has("pausa", "pausar", "deten la musica", "para la musica") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE); "Pausado" }
             has("reanuda", "continua la musica", "reproduce", "dale play", "play") && !has("pon ", "busca") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PLAY); "Reproduciendo" }
@@ -279,10 +332,7 @@ class MainActivity : Activity() {
                 }
             }
             has("notificaciones", "avisos pendientes", "tengo mensajes") -> { val c = NotifService.count(); if (c < 0) "No tengo acceso a los avisos" else if (c == 0) "Sin avisos pendientes" else "Tienes $c avisos pendientes" }
-            has("modo estudio", "a estudiar", "voy a estudiar", "concentracion", "modo enfoque") -> {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                if (!nm.isNotificationPolicyAccessGranted) perm("dnd") else { nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS); am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0); "Modo estudio: sin interrupciones" }
-            }
+            has("modo estudio", "a estudiar", "voy a estudiar", "concentracion", "modo enfoque", "activa el enfoque") -> setFocus(true)
             has("modo vibrar", "pon vibrar", "vibracion") -> { am.ringerMode = AudioManager.RINGER_MODE_VIBRATE; "Teléfono en vibración" }
             has("modo normal", "quita el silencio", "activa el sonido", "activa timbre") -> { am.ringerMode = AudioManager.RINGER_MODE_NORMAL; "Timbre activado" }
             has("cambiar voz", "cambia la voz", "otra voz", "cambia de voz") -> nextVoice()
@@ -377,7 +427,8 @@ class MainActivity : Activity() {
             ttsReady = true
             pending?.let { t.speak(it, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "j"); pending = null }
         }
-        tts = try { android.speech.tts.TextToSpeech(this, listener, "com.google.android.tts") } catch (e: Exception) { android.speech.tts.TextToSpeech(this, listener) }
+        val eng = if (try { packageManager.getPackageInfo("org.woheller69.ttsengine", 0); true } catch (e: Exception) { false }) "org.woheller69.ttsengine" else "com.google.android.tts"
+        tts = try { android.speech.tts.TextToSpeech(this, listener, eng) } catch (e: Exception) { android.speech.tts.TextToSpeech(this, listener) }
     }
 
     private fun speak(t: String) {
@@ -608,6 +659,76 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun mediaFull(): String {
+            val o = JSONObject(); val c = activeMedia() ?: return o.put("active", false).toString()
+            val md = c.metadata; val ps = c.playbackState
+            o.put("active", true)
+            o.put("title", md?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "")
+            o.put("artist", md?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: "")
+            o.put("playing", ps?.state == android.media.session.PlaybackState.STATE_PLAYING)
+            val dur = md?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+            var pos = ps?.position ?: 0L
+            if (ps != null && ps.state == android.media.session.PlaybackState.STATE_PLAYING) pos += ((android.os.SystemClock.elapsedRealtime() - ps.lastPositionUpdateTime) * ps.playbackSpeed).toLong()
+            o.put("dur", dur); o.put("pos", pos.coerceIn(0, if (dur > 0) dur else pos))
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun mediaArt(): String {
+            val c = activeMedia() ?: return ""
+            val md = c.metadata ?: return ""
+            val b = md.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART) ?: return ""
+            val sc = Bitmap.createScaledBitmap(b, 300, 300, true)
+            val bo = java.io.ByteArrayOutputStream(); sc.compress(Bitmap.CompressFormat.JPEG, 82, bo)
+            return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP)
+        }
+
+        @JavascriptInterface
+        fun mediaCmd(cmd: String) {
+            val c = activeMedia() ?: return
+            when {
+                cmd == "prev" -> c.transportControls.skipToPrevious()
+                cmd == "next" -> c.transportControls.skipToNext()
+                cmd.startsWith("seek:") -> c.transportControls.seekTo(cmd.substring(5).toLongOrNull() ?: 0L)
+            }
+        }
+
+        @JavascriptInterface
+        fun focusState(): String = JSONObject().put("on", bp().getBoolean("focusOn", false)).put("since", bp().getLong("focusSince", 0)).toString()
+
+        @JavascriptInterface
+        fun focus(on: Boolean): String { var r = ""; val l = java.util.concurrent.CountDownLatch(1); runOnUiThread { r = setFocus(on); l.countDown() }; l.await(); return r }
+
+        @JavascriptInterface
+        fun ideas(): String = bp().getString("ideas", "[]") ?: "[]"
+
+        @JavascriptInterface
+        fun addIdea(t: String) { this@MainActivity.addIdea(t) }
+
+        @JavascriptInterface
+        fun delIdea(i: Int) {
+            val a = try { JSONArray(bp().getString("ideas", "[]")) } catch (e: Exception) { return }
+            val n = JSONArray(); for (k in 0 until a.length()) if (k != i) n.put(a.get(k))
+            bp().edit().putString("ideas", n.toString()).apply()
+        }
+
+        @JavascriptInterface
+        fun ask(id: String, title: String, initial: String) {
+            runOnUiThread {
+                val et = android.widget.EditText(this@MainActivity); et.setText(initial); et.setSelectAllOnFocus(true); et.setSingleLine(true)
+                android.app.AlertDialog.Builder(this@MainActivity).setTitle(title).setView(et)
+                    .setPositiveButton("Guardar") { _, _ -> js("window.onAsk&&onAsk(${q(id)},${q(et.text.toString().trim())})") }
+                    .setNegativeButton("Cancelar", null).show()
+            }
+        }
+
+        @JavascriptInterface
+        fun accessOk(): Boolean = JarvisAccess.inst != null
+
+        @JavascriptInterface
+        fun openAccess() { runOnUiThread { needAccess() } }
+
+        @JavascriptInterface
         fun mediaToggle() {
             val c = activeMedia() ?: return
             if (c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) c.transportControls.pause()
@@ -798,13 +919,14 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun dockPkg(id: String): String = dockCandidates(id).firstOrNull { packageManager.getLaunchIntentForPackage(it) != null } ?: ""
+
+        @JavascriptInterface
+        fun badges(): String { val o = JSONObject(); NotifService.byPkg().forEach { (k, v) -> o.put(k, v) }; return o.toString() }
+
+        @JavascriptInterface
         fun launchDock(id: String): Boolean {
-            val candidates = when (id) {
-                "phone" -> listOf("com.truecaller")
-                "tiktok" -> listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
-                "notes" -> listOf("com.hihonor.notepad", "com.hihonor.notes", "com.example.android.notepad", "com.google.android.keep")
-                else -> emptyList()
-            }
+            val candidates = dockCandidates(id)
             for (p in candidates) if (launch(p)) return true
             if (id == "camera") {
                 return try {
