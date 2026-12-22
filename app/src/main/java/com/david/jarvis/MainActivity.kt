@@ -117,7 +117,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         visible = false
-        web.postDelayed({ if (!visible) try { web.onPause(); web.pauseTimers() } catch (_: Exception) {} }, 4000)
+        web.postDelayed({ if (!visible) try { web.onPause(); web.pauseTimers() } catch (_: Exception) {} }, 60000)
     }
 
     override fun onResume() {
