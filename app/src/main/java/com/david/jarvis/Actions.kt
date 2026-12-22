@@ -105,3 +105,12 @@ class BootReceiver : BroadcastReceiver() {
         if (Actions.autoOn(c)) Actions.schedule(c)
     }
 }
+
+/** Tras actualizarse, Jarvis se vuelve a abrir solo (necesita «Mostrar sobre otras apps»). */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        if (Settings.canDrawOverlays(c)) {
+            try { c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        }
+    }
+}

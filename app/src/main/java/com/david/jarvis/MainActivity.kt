@@ -122,7 +122,9 @@ class MainActivity : Activity() {
         var need = ""
         if (!am.canScheduleExactAlarms()) need = "alarm" else { val m = Actions.missing(this); if (m.isNotEmpty()) need = m }
         if (need.isEmpty() && !pm.isIgnoringBatteryOptimizations(packageName)) need = "batt"
+        if (need.isEmpty() && !Settings.canDrawOverlays(this)) need = "overlay"
         if (need.isEmpty()) { if (!Actions.autoOn(this)) Actions.setAuto(this, true); return }
+        if (need == "batt" || need == "overlay") { if (am.canScheduleExactAlarms() && Actions.missing(this).isEmpty() && !Actions.autoOn(this)) Actions.setAuto(this, true) }
         val n = p.getInt("ask_$need", 0)
         if (n >= 2) { if (need == "batt" && am.canScheduleExactAlarms() && Actions.missing(this).isEmpty() && !Actions.autoOn(this)) Actions.setAuto(this, true); return }
         p.edit().putInt("ask_$need", n + 1).apply()
@@ -130,10 +132,13 @@ class MainActivity : Activity() {
             "alarm" -> "Jarvis: activa «Alarmas y recordatorios» (para noche y día automáticos)"
             "write" -> "Jarvis: activa «Modificar ajustes del sistema» (brillo)"
             "dnd" -> "Jarvis: activa «No molestar» (para el modo noche)"
+            "overlay" -> "Jarvis: activa «Mostrar sobre otras apps» (para reabrirse solo al actualizar)"
             else -> "Jarvis: elige «Permitir» para que el sistema no lo cierre"
         }
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-        if (need == "batt") {
+        if (need == "overlay") {
+            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
+        } else if (need == "batt") {
             try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
         } else Actions.openPermission(this, need)
     }
@@ -152,7 +157,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 9 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListen()
+        if (requestCode == 9 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) web.postDelayed({ startListen() }, 500)
         js("window.refreshAll&&refreshAll()")
     }
 
@@ -180,7 +185,10 @@ class MainActivity : Activity() {
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onError(e: Int) {
-                if (googleOk && (e == android.speech.SpeechRecognizer.ERROR_CLIENT || e == 12 || e == 13)) { runOnUiThread { startListen(false) }; return }
+                if (e == android.speech.SpeechRecognizer.ERROR_CLIENT || e == 12 || e == 13) {
+                    if (googleOk) { runOnUiThread { startListen(false) }; return }
+                    runOnUiThread { voiceDialog() }; return
+                }
                 val m = if (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "No te escuché" else if (e == android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "Falta permiso de micrófono" else if (e == android.speech.SpeechRecognizer.ERROR_NETWORK || e == android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT) "Sin internet para la voz" else "Error de voz ($e)"
                 js("window.onHeardErr&&onHeardErr(${q(m)})")
             }
@@ -202,6 +210,28 @@ class MainActivity : Activity() {
             putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         })
+    }
+
+    /** Plan B: el cuadro de voz de Google (no tiene ondas propias, pero siempre funciona). */
+    private fun voiceDialog() {
+        stopListen()
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Jarvis te escucha"), 11)
+        } catch (e: Exception) { js("window.onHeardErr&&onHeardErr('Este teléfono no tiene reconocimiento de voz')") }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 11) return
+        val t = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (resultCode != RESULT_OK || t.isNullOrEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return }
+        val reply = try { runCommand(t) } catch (e: Exception) { "No pude hacerlo" }
+        js("window.onHeard&&onHeard(${q(t)},true,${q(reply)})")
     }
 
     private fun stopListen() { try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
