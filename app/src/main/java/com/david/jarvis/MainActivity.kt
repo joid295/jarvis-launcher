@@ -42,6 +42,14 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                java.io.File(filesDir, "crash.txt").writeText(
+                    java.util.Date().toString() + " v" + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (x: Exception) { "?" }) + "\n" + android.util.Log.getStackTraceString(e).take(3000))
+            } catch (_: Exception) {}
+            prev?.uncaughtException(t, e)
+        }
         window.setDecorFitsSystemWindows(false)
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         window.statusBarColor = Color.TRANSPARENT
@@ -295,6 +303,17 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun nocheAutoState(): Boolean = Actions.autoOn(this@MainActivity)
+
+        @JavascriptInterface
+        fun lastCrash(): String = try { java.io.File(filesDir, "crash.txt").takeIf { it.exists() }?.readText() ?: "" } catch (e: Exception) { "" }
+
+        @JavascriptInterface
+        fun clearCrash() { try { java.io.File(filesDir, "crash.txt").delete() } catch (e: Exception) {} }
+
+        @JavascriptInterface
+        fun logJs(msg: String) {
+            try { java.io.File(filesDir, "crash.txt").writeText(java.util.Date().toString() + " JS\n" + msg.take(2000)) } catch (e: Exception) {}
+        }
 
         @JavascriptInterface
         fun nextEvent(): String {
