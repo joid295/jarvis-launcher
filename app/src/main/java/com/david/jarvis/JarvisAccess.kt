@@ -27,7 +27,7 @@ class JarvisAccess : AccessibilityService() {
         val hits = ArrayList<AccessibilityNodeInfo>()
         fun walk(n: AccessibilityNodeInfo?) {
             if (n == null) return
-            if (norm(n.text).contains(want) || norm(n.contentDescription).contains(want)) hits.add(n)
+            if (norm(n.text).contains(want) || norm(n.contentDescription).contains(want) || norm(n.viewIdResourceName).contains(want)) hits.add(n)
             for (i in 0 until n.childCount) walk(n.getChild(i))
         }
         walk(root)
@@ -37,6 +37,12 @@ class JarvisAccess : AccessibilityService() {
             if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
         }
         return false
+    }
+
+    fun tap(xf: Float, yf: Float) {
+        val m = resources.displayMetrics
+        val p = Path().apply { moveTo(m.widthPixels * xf, m.heightPixels * yf) }
+        dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null)
     }
 
     fun swipe(down: Boolean) {

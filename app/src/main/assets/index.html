@@ -88,8 +88,9 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .card .v{font-size:50px;font-weight:700;color:#E8FAFF;letter-spacing:.04em;margin-top:6px}
 .card .s{font-size:25px;letter-spacing:.08em;color:#A7E3F0;margin-top:8px;line-height:1.35}
 .card .ln{font-size:28px;letter-spacing:.06em;color:#CFEFF5;line-height:1.55}.card .ln b{color:#FFD27A;font-weight:700}
+.hbtn{position:absolute;right:30px;bottom:24px}.hbtn:active{opacity:.55}
 .btn{position:absolute;right:38px;top:34px;padding:16px 34px;font-size:26px;font-weight:700;letter-spacing:.2em;color:#FFD27A;border:2px solid #C98A1A;background:rgba(255,176,32,.14);clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}.btn:active{background:rgba(255,176,32,.4)}
-.idea{font-size:28px;letter-spacing:.04em;color:#E8FAFF;padding:11px 0;border-bottom:1px solid rgba(58,169,196,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.idea em{font-style:normal;color:#5FB2C6;font-size:21px;margin-right:16px;letter-spacing:.12em}
+.idea{font-size:30px;letter-spacing:.04em;color:#E8FAFF;padding:13px 0;border-bottom:1px solid rgba(58,169,196,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.idea em{font-style:normal;color:#FFD27A;font-size:21px;margin-right:18px;letter-spacing:.1em;padding:3px 12px;background:rgba(255,176,32,.14);border:1px solid #C98A1A;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
 #player{background:rgba(2,8,12,.9);display:none}
 #player .pc{position:absolute;left:60px;right:60px;top:760px;height:640px;padding:44px}
 #player img{position:absolute;left:44px;top:44px;width:300px;height:300px;border:2px solid #2C8CA5;background:#08202a;object-fit:cover}
@@ -385,49 +386,67 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
 /* ===== panel 2 ===== */
 (function(){
  const st=document.getElementById('stage'),p=document.createElement('div');p.id='page2';
- p.innerHTML='<div class="p2h"><span>PANEL 2</span><small>◂ DESLIZA PARA VOLVER</small></div>'+
- '<div class="card l1" style="top:250px;height:300px" id="cF"><div class="k">ENFOQUE</div><div class="v" id="fV">INACTIVO</div><div class="s" id="fS"></div><div class="btn" id="fB">ACTIVAR</div></div>'+
- '<div class="card l1" style="top:580px;height:380px" id="cR"><div class="k">RESUMEN DEL DÍA</div><div class="ln" id="rL" style="margin-top:10px"></div></div>'+
- '<div class="card l1" style="top:990px;height:470px" id="cI"><div class="k">IDEAS POR VOZ</div><div id="iL" style="margin-top:10px"></div></div>'+
- '<div class="card l2" style="top:1490px;height:300px" id="cA"><div class="k">AHORRO</div><div class="v" id="aV">DEFINE TU META</div><div class="s" id="aS">TOCA PARA EDITAR</div><div id="aB" style="margin-top:14px"></div></div>';
- st.appendChild(p);
  const $=id=>document.getElementById(id),T=m=>{try{Jarvis.toast(m)}catch(_){}};
+ const TL='#2C8CA5',AM='#FFB020',AL='#FFD27A',CY='#5CC8E0';
+ function ring(pc,sz,main,sub,col,ms){pc=Math.max(0,Math.min(1,pc||0));let tk='';for(let i=0;i<48;i++){const a=i*7.5,on=i/48<pc;const p1=pt(50,50,46,a-90),p2=pt(50,50,i%4?43.5:41.5,a-90);tk+='<line x1="'+p1[0].toFixed(1)+'" y1="'+p1[1].toFixed(1)+'" x2="'+p2[0].toFixed(1)+'" y2="'+p2[1].toFixed(1)+'" stroke="'+(on?col:'#124A5A')+'" stroke-width="'+(i%4?1:1.6)+'"/>'}
+  const C=2*Math.PI*34;return '<svg viewBox="0 0 100 100" width="'+sz+'" height="'+sz+'">'+tk+'<circle cx="50" cy="50" r="34" fill="none" stroke="rgba(58,169,196,.2)" stroke-width="5"/><circle cx="50" cy="50" r="34" fill="none" stroke="'+col+'" stroke-width="5" stroke-linecap="round" stroke-dasharray="'+(C*pc).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 50 50)" style="filter:drop-shadow(0 0 3px '+col+')"/><text x="50" y="'+(sub?52:57)+'" text-anchor="middle" font-family="Q" font-weight="700" font-size="'+(ms||21)+'" fill="#E8FAFF">'+main+'</text>'+(sub?'<text x="50" y="66" text-anchor="middle" font-family="Q" font-size="7.5" letter-spacing="1.5" fill="#8FD3E3">'+sub+'</text>':'')+'</svg>'}
+ function hexn(n,sub,col){const pts=[0,1,2,3,4,5].map(k=>pt(50,50,44,-90+60*k).map(v=>v.toFixed(1)).join(',')).join(' '),p2=[0,1,2,3,4,5].map(k=>pt(50,50,37,-90+60*k).map(v=>v.toFixed(1)).join(',')).join(' ');
+  return '<svg viewBox="0 0 100 100" width="190" height="190"><polygon points="'+pts+'" fill="rgba(40,130,155,.16)" stroke="'+col+'" stroke-width="2" style="filter:drop-shadow(0 0 4px '+col+')"/><polygon points="'+p2+'" fill="none" stroke="#124A5A" stroke-width="1"/><text x="50" y="'+(sub?55:59)+'" text-anchor="middle" font-family="Q" font-weight="700" font-size="30" fill="#E8FAFF">'+n+'</text>'+(sub?'<text x="50" y="69" text-anchor="middle" font-family="Q" font-size="7.5" letter-spacing="1.2" fill="#8FD3E3">'+sub+'</text>':'')+'</svg>'}
+ function hrow(flags,today){let h='';for(let i=0;i<7;i++){const pts=[0,1,2,3,4,5].map(k=>pt(i*66+33,36,26,-90+60*k).map(v=>v.toFixed(1)).join(',')).join(' ');
+   h+=flags[i]?'<polygon points="'+pts+'" fill="'+AM+'" stroke="'+AL+'" stroke-width="2" style="filter:drop-shadow(0 0 5px '+AM+')"/>':'<polygon points="'+pts+'" fill="none" stroke="'+(i===today?CY:TL)+'" stroke-width="'+(i===today?3:2)+'"/>';
+   h+='<text x="'+(i*66+33)+'" y="86" text-anchor="middle" font-family="Q" font-size="16" fill="'+(flags[i]?AL:'#5FB2C6')+'">'+'LMXJVSD'[i]+'</text>'}
+  return '<svg viewBox="0 0 462 96" width="462" height="96">'+h+'</svg>'}
+ p.innerHTML='<div class="p2h"><span>PANEL 2</span><small>◂ DESLIZA PARA VOLVER</small></div>'+
+ '<div class="card l1" style="top:240px;height:410px" id="cF"><div id="fR" style="position:absolute;left:34px;top:54px"></div><div style="position:absolute;left:400px;top:38px;right:38px"><div class="k">ENFOQUE</div><div class="v" id="fV">INACTIVO</div><div class="s" id="fS" style="margin-top:14px"></div></div><div class="hbtn" id="fB"><svg viewBox="0 0 100 100" width="170" height="170"><polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="rgba(255,176,32,.16)" stroke="#C98A1A" stroke-width="2.5" style="filter:drop-shadow(0 0 5px #C98A1A)"/><text id="fBt" x="50" y="58" text-anchor="middle" font-family="Q" font-weight="700" font-size="30" fill="#FFD27A">▶</text></svg></div></div>'+
+ '<div class="card l1" style="top:680px;height:300px;left:60px;width:300px;right:auto;padding:0;text-align:center" id="cB"><div class="k" style="padding-top:24px">BATERÍA</div><div id="bR" style="margin-top:6px"></div></div>'+
+ '<div class="card l1" style="top:680px;height:300px;left:390px;width:300px;right:auto;padding:0;text-align:center" id="cN"><div class="k" style="padding-top:24px">AVISOS</div><div id="nH" style="margin-top:6px"></div></div>'+
+ '<div class="card l2" style="top:680px;height:300px;left:720px;width:300px;right:auto;padding:0;text-align:center" id="cE"><div class="k" style="padding-top:24px">AGENDA HOY</div><div id="eH" style="margin-top:6px"></div></div>'+
+ '<div class="card l1" style="top:1010px;height:420px" id="cR"><div class="k">RACHAS · ESTA SEMANA</div><div id="rL" style="margin-top:14px"></div></div>'+
+ '<div class="card l1" style="top:1460px;height:350px" id="cI"><div class="k">IDEAS POR VOZ</div><div class="hbtn" id="iB" style="top:12px;right:30px"><svg viewBox="0 0 100 100" width="120" height="120"><polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="rgba(40,130,155,.2)" stroke="#3AA9C4" stroke-width="2.5"/><text x="50" y="62" text-anchor="middle" font-size="34" fill="#A7E3F0">🎙</text></svg></div><div id="iL" style="margin-top:12px;width:800px"></div></div>'+
+ '<div class="card l2" style="top:1840px;height:310px" id="cA"><div class="k">AHORRO</div><div id="aR" style="position:absolute;left:34px;top:70px"></div><div style="position:absolute;left:310px;top:70px;right:38px"><div class="v" id="aV">DEFINE TU META</div><div class="s" id="aS">TOCA PARA EDITAR</div><div id="aB" style="margin-top:18px"></div></div></div>';
+ st.appendChild(p);
  function hhmm(ms){const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())}
- function renderF(){let o={};try{o=JSON.parse(call('focusState')||'{}')}catch(e){}
-  $('fV').textContent=o.on?'ACTIVO':'INACTIVO';$('fV').style.color=o.on?'#FFD27A':'';
-  const a=JSON.parse(localStorage.getItem('happs_ESTUDIO')||'[]');let st='';
-  if(!a.length)st='ASIGNA APPS A ESTUDIO EN LA RACHA PARA VER TU TIEMPO';else{let w=null;try{w=JSON.parse(call('usageWeek',a.join(',')))}catch(e){}st=Array.isArray(w)?'ESTUDIO HOY: '+w[(new Date().getDay()+6)%7]+' MIN':'ACTIVA EL ACCESO DE USO'}
-  $('fS').innerHTML=(o.on?'DESDE LAS '+hhmm(o.since)+' · SIN AVISOS NI SONIDO<br>':'SILENCIA AVISOS Y SONIDO PARA ESTUDIAR<br>')+st;
-  $('fB').textContent=o.on?'TERMINAR':'ACTIVAR'}
+ function usage(n){const a=JSON.parse(localStorage.getItem('happs_'+n)||'[]');if(!a.length)return 'none';try{const w=JSON.parse(call('usageWeek',a.join(',')));return w}catch(e){return null}}
+ const TI=()=>(new Date().getDay()+6)%7;
+ function renderF(){let o={};try{o=JSON.parse(call('focusState')||'{}')}catch(e){}const w=usage('ESTUDIO'),g=30;let m=0,sub;
+  if(Array.isArray(w)){m=w[TI()]||0;sub='MIN HOY'}else sub=w==='none'?'SIN APPS':'SIN ACCESO';
+  $('fR').innerHTML=ring(m/g,300,Array.isArray(w)?m:'--',sub,o.on?AM:CY,34);
+  $('fV').textContent=o.on?'ACTIVO':'INACTIVO';$('fV').style.color=o.on?AL:'';
+  $('fS').innerHTML=(o.on?'SIN AVISOS NI SONIDO<br>DESDE LAS '+hhmm(o.since):'SILENCIA AVISOS Y SONIDO<br>PARA ESTUDIAR')+'<br><span style="color:#5FB2C6">META DIARIA · '+g+' MIN</span>';
+  $('fBt').textContent=o.on?'■':'▶'}
  $('fB').onclick=()=>{let o={};try{o=JSON.parse(call('focusState')||'{}')}catch(e){}T(call('focus',!o.on));renderF()};
- function renderR(){const L=[];let ev={};try{ev=JSON.parse(call('nextEvent')||'{}')}catch(e){}
-  if(ev.perm)L.push('EVENTOS HOY: <b>'+(ev.today||0)+'</b>'+(ev.event?' · SIGUE: <b>'+ev.event.title.toUpperCase().slice(0,24)+'</b>':''));
-  let n={};try{n=JSON.parse(call('notifs')||'{}')}catch(e){}if(n.perm&&n.count>=0)L.push('AVISOS PENDIENTES: <b>'+n.count+'</b>');
-  if(info&&info.battery>=0)L.push('BATERÍA: <b>'+info.battery+'%</b>'+(info.charging?' · CARGANDO':''));
-  if(weather)L.push('CLIMA: <b>'+Math.round(weather.t)+'°</b> '+wxText(weather.c));
-  HC.forEach(h=>{let a=[];try{a=JSON.parse(localStorage.getItem('happs_'+h.n)||'[]')}catch(e){}if(!a.length)return;let w=null;try{w=JSON.parse(call('usageWeek',a.join(',')))}catch(e){}if(Array.isArray(w)){const c=w.filter(x=>x>=h.g).length;L.push('RACHA '+h.n+': <b>'+c+'/7</b> · HOY '+w[(new Date().getDay()+6)%7]+' MIN')}});
-  $('rL').innerHTML=L.join('<br>')||'SIN DATOS TODAVÍA'}
+ function renderR(){let n={};try{n=JSON.parse(call('notifs')||'{}')}catch(e){}
+  const bat=info&&info.battery>=0?info.battery:0;
+  $('bR').innerHTML=ring(bat/100,190,bat+'%',info&&info.charging?'CARGANDO':'',info&&info.charging?AM:(bat<=20?'#FF6B5C':CY),24);
+  $('nH').innerHTML=hexn(n.perm&&n.count>=0?n.count:'--',n.perm?'PENDIENTES':'SIN ACCESO',CY);
+  let ev={};try{ev=JSON.parse(call('nextEvent')||'{}')}catch(e){}
+  $('eH').innerHTML=hexn(ev.perm?(ev.today||0):'--',ev.perm&&ev.event?(ev.event.allDay?'TODO EL DÍA':hhmm(ev.event.begin)):'EVENTOS',AM);
+  let h='';HC.forEach((x,i)=>{const w=usage(x.n);const fl=Array.isArray(w)?w.map(v=>v>=x.g):new Array(7).fill(false);const c=fl.filter(Boolean).length;
+   h+='<div style="position:absolute;left:38px;top:'+(78+i*110)+'px;width:260px;font-size:28px;letter-spacing:.2em;font-weight:700;color:#E8FAFF;line-height:92px">'+x.n+'</div><div style="position:absolute;left:300px;top:'+(76+i*110)+'px">'+hrow(fl,TI())+'</div><div style="position:absolute;right:38px;top:'+(78+i*110)+'px;font-size:40px;font-weight:700;line-height:92px;color:'+(c?AL:'#5FB2C6')+'">'+(Array.isArray(w)?c+'/7':'—')+'</div>'});
+  $('rL').innerHTML=h}
  function renderI(){let a=[];try{a=JSON.parse(call('ideas')||'[]')}catch(e){}const box=$('iL');box.innerHTML='';
-  if(!a.length){box.innerHTML='<div class="s">DILE A JARVIS: «IDEA, …» Y LA GUARDA AQUÍ</div>';return}
-  a.slice(0,6).forEach((x,i)=>{const d=document.createElement('div');d.className='idea';const dt=new Date(x.at);d.innerHTML='<em>'+pad(dt.getDate())+'/'+pad(dt.getMonth()+1)+'</em><span></span>';d.querySelector('span').textContent=x.t;
+  if(!a.length){box.innerHTML='<div class="s" style="margin-top:50px">DILE A JARVIS: «IDEA, …» Y LA GUARDA AQUÍ</div>';return}
+  a.slice(0,4).forEach((x,i)=>{const d=document.createElement('div');d.className='idea';const dt=new Date(x.at);d.innerHTML='<em>'+pad(dt.getDate())+'/'+pad(dt.getMonth()+1)+'</em><span></span>';d.querySelector('span').textContent=x.t;
    let tm=null,fired=false;d.addEventListener('pointerdown',()=>{fired=false;tm=setTimeout(()=>{fired=true;if(navigator.vibrate)navigator.vibrate(40);call('delIdea',i);renderI();T('Idea borrada')},800)});['pointerup','pointercancel','pointerleave'].forEach(t=>d.addEventListener(t,()=>clearTimeout(tm)));d.onclick=()=>{if(!fired)T('Mantén pulsado para borrar')};box.appendChild(d)})}
+ $('iB').onclick=()=>{T('Di: «idea, …»');call('listen')};
  function aget(){try{return JSON.parse(localStorage.getItem('ahorro')||'{}')}catch(e){return{}}}
- function renderA(){const a=aget();if(!a.m){$('aV').textContent='DEFINE TU META';$('aS').textContent='TOCA PARA EDITAR';$('aB').innerHTML='';return}
-  const pc=Math.min(100,Math.round((a.s||0)/a.m*100));$('aV').textContent=(a.n||'META').toUpperCase()+' · '+pc+'%';$('aS').textContent='$'+(a.s||0)+' DE $'+a.m;
-  let h='';for(let i=0;i<20;i++)h+='<i style="display:inline-block;width:38px;height:22px;margin-right:6px;background:'+(i<Math.round(pc/5)?'#FFB020':'rgba(201,138,26,.25)')+'"></i>';$('aB').innerHTML=h}
+ function renderA(){const a=aget();const pc=a.m?Math.min(1,(a.s||0)/a.m):0;$('aR').innerHTML=ring(pc,190,a.m?Math.round(pc*100)+'%':'--','',AM,26);
+  if(!a.m){$('aV').textContent='DEFINE TU META';$('aS').textContent='TOCA PARA EDITAR';$('aB').innerHTML='';return}
+  $('aV').textContent=(a.n||'META').toUpperCase().slice(0,16);$('aS').textContent='$'+(a.s||0)+' DE $'+a.m;
+  let h='';for(let i=0;i<12;i++)h+='<i style="display:inline-block;width:44px;height:20px;margin-right:6px;background:'+(i<Math.round(pc*12)?AM:'rgba(201,138,26,.25)')+';clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)"></i>';$('aB').innerHTML=h}
  $('cA').onclick=()=>{const a=aget();call('ask','ah_n','Nombre de la meta',a.n||'')};
  window.onAsk=(id,v)=>{const a=aget();if(id==='ah_n'){a.n=v;localStorage.setItem('ahorro',JSON.stringify(a));call('ask','ah_m','Meta total en dólares',a.m||'')}
   else if(id==='ah_m'){a.m=parseFloat(v.replace(',','.'))||0;localStorage.setItem('ahorro',JSON.stringify(a));call('ask','ah_s','Ahorrado hasta hoy en dólares',a.s||0)}
   else if(id==='ah_s'){a.s=parseFloat(v.replace(',','.'))||0;localStorage.setItem('ahorro',JSON.stringify(a));renderA()}};
- function openP2(){p.classList.add('open');renderF();renderR();renderI();renderA()}
+ function all(){renderF();renderR();renderI();renderA()}
+ function openP2(){p.classList.add('open');all()}
  function closeP2(){p.classList.remove('open')}
  window.openP2=openP2;
  let x0=null,y0=null;p.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
  p.addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(dx>120&&Math.abs(dy)<Math.abs(dx)*.6)closeP2()},{passive:true});
  window.__closeOverlays=()=>{if(window.__closePlayer&&window.__closePlayer())return true;if(p.classList.contains('open')){closeP2();return true}return false};
  window.onHome=(o=>()=>{closeP2();window.__closePlayer&&window.__closePlayer();o&&o()})(window.onHome);
- /* ideas nuevas por voz: refrescar si el panel está abierto */
- setInterval(()=>{if(p.classList.contains('open')&&!document.hidden){renderF();renderR();renderI()}},5000);
+ setInterval(()=>{if(p.classList.contains('open')&&!document.hidden)all()},6000);
 })();
 </script>
 </body></html>

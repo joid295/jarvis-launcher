@@ -78,6 +78,7 @@ class MainActivity : Activity() {
         }, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         web.loadUrl("file:///android_asset/index.html")
         web.postDelayed({ initTts() }, 2500)
+        web.postDelayed({ preloadIcons() }, 800)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -202,6 +203,29 @@ class MainActivity : Activity() {
         bp().edit().putString("ideas", n.toString()).apply()
     }
 
+    private fun setPitch(d: Float): String {
+        initTts(); val p = bp(); val v = (p.getFloat("pitch", 0.82f) + d).coerceIn(0.4f, 1.5f)
+        p.edit().putFloat("pitch", v).apply(); tts?.setPitch(v); speak("Así suena mi voz ahora"); return "Tono " + "%.2f".format(v)
+    }
+
+    /** Busca en la agenda (solo cuando se lo pides) y ejecuta [f] con (nombre, número). */
+    private fun withContact(name: String, f: (Pair<String, String>) -> String): String {
+        if (name.isEmpty()) return "¿A quién?"
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 10); return "Permite el acceso a contactos y repite la orden"
+        }
+        val list = ArrayList<Pair<String, String>>()
+        contentResolver.query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
+            while (c.moveToNext()) list.add(Pair(c.getString(0) ?: "", c.getString(1) ?: ""))
+        }
+        val n = norm(name)
+        val hit = list.filter { norm(it.first) == n }.firstOrNull()
+            ?: list.filter { norm(it.first).startsWith(n) }.minByOrNull { it.first.length }
+            ?: list.filter { norm(it.first).contains(n) || n.contains(norm(it.first)) && norm(it.first).length >= 3 }.minByOrNull { it.first.length }
+            ?: return "No encontré a «$name» en tu agenda"
+        return try { f(hit) } catch (e: Exception) { "No pude abrir esa acción" }
+    }
+
     private fun media(code: Int) {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
@@ -250,6 +274,8 @@ class MainActivity : Activity() {
             putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
             putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
             putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         })
     }
@@ -302,6 +328,11 @@ class MainActivity : Activity() {
             has("ajustes rapidos", "panel rapido") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS); "Ajustes rápidos" }
             has("desplaza abajo", "desplazate abajo", "scroll abajo", "baja la pagina") -> acc { it.swipe(true); "Desplazando" }
             has("desplaza arriba", "desplazate arriba", "scroll arriba", "sube la pagina") -> acc { it.swipe(false); "Desplazando" }
+            Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\b").containsMatchIn(t) && has("arriba", "abajo", "izquierda", "derecha", "centro", "medio", "esquina") -> {
+                val yy = when { has("arriba") -> 0.14f; has("abajo") -> 0.9f; else -> 0.5f }
+                val xx = when { has("izquierda") -> 0.12f; has("derecha") -> 0.88f; else -> 0.5f }
+                acc { it.tap(xx, yy); "Toqué esa zona" }
+            }
             Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\b").containsMatchIn(t) -> {
                 val b = t.replace(Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\s+(el\\s+|la\\s+|en\\s+)?(boton\\s+)?"), "").trim()
                 acc { if (it.clickText(b)) "Toqué «$b»" else "No veo «$b» en pantalla" }
@@ -335,6 +366,26 @@ class MainActivity : Activity() {
             has("modo estudio", "a estudiar", "voy a estudiar", "concentracion", "modo enfoque", "activa el enfoque") -> setFocus(true)
             has("modo vibrar", "pon vibrar", "vibracion") -> { am.ringerMode = AudioManager.RINGER_MODE_VIBRATE; "Teléfono en vibración" }
             has("modo normal", "quita el silencio", "activa el sonido", "activa timbre") -> { am.ringerMode = AudioManager.RINGER_MODE_NORMAL; "Timbre activado" }
+            has("voz mas grave", "mas grave", "voz mas profunda") -> setPitch(-0.1f)
+            has("voz mas aguda", "mas agudo", "voz mas fina") -> setPitch(0.1f)
+            Regex("^(llama|llamar|llamale|marca|telefonea|haz una llamada)\\b").containsMatchIn(t) -> {
+                val nm = t.replace(Regex("^(llama|llamar|llamale|marca|telefonea|haz una llamada)\\s+(a\\s+|al\\s+)?(mi\\s+)?"), "").trim()
+                withContact(nm) { c -> startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(c.second))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Marcando a ${c.first}: toca llamar" }
+            }
+            Regex("^(manda|envia|enviale|mandale|escribe|escribele|dile|dale)\\b").containsMatchIn(t) && (has("mensaje", "whatsapp", "escribe", "dile", "texto")) -> {
+                val m = Regex("(?i)^\\s*(?:manda|mándale|mandale|envía|envia|envíale|enviale|escribe|escríbele|escribele|dile)\\s+(?:un\\s+|el\\s+)?(?:mensaje|whatsapp|wasap|texto)?\\s*(?:de\\s+texto\\s+)?(?:a\\s+|al\\s+)?(.+?)\\s*(?:,|:|\\bque\\s+diga\\b|\\bque\\s+dice\\b|\\bdiciendo\\b|\\bque\\b)\\s*(.+)$").find(raw)
+                if (m == null) "Dime: mensaje a NOMBRE que diga TEXTO" else {
+                    val nm = norm(m.groupValues[1]); val msg = m.groupValues[2].trim().replaceFirstChar { it.uppercase() }
+                    val sms = has("sms", "mensaje de texto")
+                    withContact(nm) { c ->
+                        val num = c.second.filter { it.isDigit() || it == '+' }.let { n -> if (n.startsWith("+")) n.drop(1) else if (n.startsWith("0") && n.length == 10) "593" + n.drop(1) else n }
+                        val wa = !sms && (try { packageManager.getPackageInfo("com.whatsapp", 0); true } catch (e: Exception) { false })
+                        if (wa) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num?text=" + Uri.encode(msg))).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        else startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", msg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        "Mensaje listo para ${c.first}: revisa y toca enviar"
+                    }
+                }
+            }
             has("cambiar voz", "cambia la voz", "otra voz", "cambia de voz") -> nextVoice()
             has("habla mas rapido", "mas rapido", "habla rapido") && has("habla", "voz", "rapido") -> setRate(0.15f)
             has("habla mas despacio", "mas despacio", "mas lento", "habla lento") -> setRate(-0.15f)
@@ -463,7 +514,17 @@ class MainActivity : Activity() {
         val key = getSharedPreferences("brain", MODE_PRIVATE).getString("gk", "") ?: ""
         if (key.isEmpty()) { runOnUiThread { keyDialog() }; deliver(t, "Para conversar necesito tu clave gratuita de Gemini", false); return }
         js("window.onThink&&onThink(${q(t)})")
-        Thread { deliver(t, askGemini(key, t)) }.start()
+        Thread {
+            val ans = askGemini(key, t)
+            if (ans.startsWith("CMD:")) {
+                val cmd = ans.removePrefix("CMD:").trim()
+                if (chat.isNotEmpty() && chat.last().first == "model") { chat.removeAt(chat.size - 1); chat.add("model" to "(ejecuté: $cmd)") }
+                runOnUiThread {
+                    val r = try { runCommand(cmd) } catch (e: Exception) { "No pude hacerlo" }
+                    deliver(t, if (r == "__ASK__") "Eso todavía no sé hacerlo" else r)
+                }
+            } else deliver(t, ans)
+        }.start()
     }
 
     private fun askGemini(key: String, text: String): String {
@@ -473,7 +534,8 @@ class MainActivity : Activity() {
         val body = JSONObject().put("contents", contents)
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
-                "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano formal, sereno y con ingenio seco, como el Jarvis de las películas: lo llamas «señor» o por su nombre, nunca eres efusivo. Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta. Solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. Solo puedes conversar y las órdenes que Jarvis ya ejecuta en el teléfono; si pide otra acción, dilo en una frase."))))
+                "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
+                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
             try {
@@ -512,6 +574,35 @@ class MainActivity : Activity() {
     private fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
 
     private val iconCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Icono 96px en base64, con caché en memoria y en disco (así el cajón abre con todo ya listo). */
+    private fun iconFor(pkg: String): String {
+        iconCache[pkg]?.let { return it }
+        return try {
+            val stamp = try { packageManager.getPackageInfo(pkg, 0).lastUpdateTime } catch (e: Exception) { 0L }
+            val dir = java.io.File(filesDir, "icons"); dir.mkdirs()
+            val f = java.io.File(dir, "$pkg-$stamp.png")
+            val bytes = if (f.exists()) f.readBytes() else {
+                val d = packageManager.getApplicationIcon(pkg)
+                val sz = 96
+                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                d.setBounds(0, 0, sz, sz); d.draw(Canvas(bmp))
+                val out = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
+                dir.listFiles { x -> x.name.startsWith("$pkg-") }?.forEach { it.delete() }
+                out.toByteArray().also { f.writeBytes(it) }
+            }
+            ("data:image/png;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)).also { iconCache[pkg] = it }
+        } catch (e: Exception) { "" }
+    }
+
+    private fun preloadIcons() {
+        Thread {
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).forEach { iconFor(it.activityInfo.packageName) }
+            } catch (e: Exception) {}
+        }.start()
+    }
 
     inner class Bridge {
 
@@ -895,21 +986,7 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun icon(pkg: String): String {
-            iconCache[pkg]?.let { return it }
-            return try {
-                val d = packageManager.getApplicationIcon(pkg)
-                val s = 96
-                val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-                val c = Canvas(bmp)
-                d.setBounds(0, 0, s, s); d.draw(c)
-                val out = ByteArrayOutputStream()
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-                val r = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                iconCache[pkg] = r
-                r
-            } catch (e: Exception) { "" }
-        }
+        fun icon(pkg: String): String = iconFor(pkg)
 
         @JavascriptInterface
         fun launch(pkg: String): Boolean {
