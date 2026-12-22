@@ -61,6 +61,15 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .holo{position:absolute;inset:0;pointer-events:none;z-index:5;background:repeating-linear-gradient(0deg,rgba(92,200,224,.045) 0 2px,transparent 2px 7px);mix-blend-mode:screen}
 .sweep{position:absolute;left:0;right:0;height:240px;top:-240px;pointer-events:none;z-index:5;background:linear-gradient(180deg,transparent,rgba(92,200,224,.10) 70%,rgba(160,235,250,.22) 98%,transparent);animation:sweep 9s linear infinite}
 @keyframes sweep{0%{top:-240px;opacity:0}6%{opacity:1}55%{top:2400px;opacity:1}56%,100%{top:2400px;opacity:0}}
+
+.brow{position:absolute;left:60px;right:60px;top:2262px;height:84px;display:flex;gap:18px}
+.bchip{height:84px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:26px;letter-spacing:.22em;padding-left:.22em;font-weight:700;color:#A7E3F0;white-space:nowrap;overflow:hidden}
+.bchip.on{color:#FFD27A;background:linear-gradient(135deg,rgba(255,176,32,.30),rgba(20,12,4,.75));border-color:#C98A1A}
+.bchip:active{opacity:.6}
+#bmid{flex:1;min-width:0}#bmid span{overflow:hidden;text-overflow:ellipsis;max-width:520px}
+.ver{position:absolute;left:0;right:0;top:2356px;text-align:center;font-size:17px;letter-spacing:.3em;padding-left:.3em;color:#2C8CA5;opacity:.7}
+.hx{position:relative}.hx img{position:absolute;left:47px;top:47px;width:66px;height:66px;border-radius:15px}
+#status{cursor:pointer}
 </style></head><body>
 <div id="stage">
  <div class="lift"></div><div class="holo"></div>
@@ -90,6 +99,12 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
  <div class="l1 voice" id="voice"><div class="dot"></div><div class="n">JARVIS</div><div class="wave" id="wave"></div><div class="chip" id="chipNoche"><i style="display:inline-block;width:22px;height:22px;border-radius:50%;border:3px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%);vertical-align:-3px;margin-right:12px"></i>NOCHE</div></div>
 
  <div class="dock" id="dock"></div>
+ <div class="brow">
+  <div class="l1 bchip" id="btorch" style="width:270px"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-1 6h-6zM9 9l-1 12h8l-1-12"/></svg>LINTERNA</div>
+  <div class="l1 bchip" id="bmid"><span id="bmidt">▲ APPS</span></div>
+  <div class="l1 bchip" id="bset" style="width:270px"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>AJUSTES</div>
+ </div>
+ <div class="ver" id="ver"></div>
 </div>
 
 <div id="drawer">
@@ -107,7 +122,7 @@ const GB=1024*1024*1024;
 const mock={info:()=>JSON.stringify({storageTotal:512*GB*0.93,storageFree:422*GB,ramTotal:7.6*GB,net:'wifi',battery:60}),
  nextEvent:()=>JSON.stringify({perm:true,today:1,event:{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false}}),
  apps:()=>JSON.stringify(['Calculadora','Calendario','Cámara','Chrome','Claude','Contactos','Galería','Mensajes','Reloj','Teléfono','TikTok','WhatsApp','YouTube Music'].map(n=>({name:n,pkg:'x.'+n}))),
- icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{}};
+ icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{}};
 const B=window.Jarvis||mock;
 function call(n,...a){try{return B[n](...a)}catch(e){return null}}
 function pt(cx,cy,r,deg){const a=deg*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]}
@@ -140,9 +155,15 @@ function dkey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDat
 function wxText(c){if(c===0)return'DESPEJADO';if(c<=2)return'POCO NUBLADO';if(c===3)return'NUBLADO';if(c<=48)return'NIEBLA';if(c<=57)return'LLOVIZNA';if(c<=67)return'LLUVIA';if(c<=82)return'CHUBASCOS';return'TORMENTA'}
 function getLoc(){try{return JSON.parse(call('location')||'{}')}catch(e){return{}}}
 function fetchWeather(){const L=getLoc();if(L.lat==null)return;fetch('https://api.open-meteo.com/v1/forecast?latitude='+L.lat+'&longitude='+L.lon+'&current=temperature_2m,weather_code').then(r=>r.json()).then(j=>{weather={t:j.current.temperature_2m,c:j.current.weather_code,at:Date.now()};localStorage.setItem('wx2',JSON.stringify(weather));renderWidgets()}).catch(()=>{})}
-function renderStatus(){const el=document.getElementById('status');let t;
+function renderStatus(){const el=document.getElementById('status');let t;const us=call('updateState');
+ window.__upd=us;
+ if(us==='ready'){el.style.color='#FFC04D';el.innerHTML='<b>◆</b> ACTUALIZACIÓN LISTA · TOCA PARA INSTALAR';return}
+ if(us==='perm'){el.style.color='#FFC04D';el.innerHTML='<b>◆</b> ACTIVAR PERMISO PARA ACTUALIZAR · TOCA';return}
+ el.style.color='';
  if(info.net==='none')t='SIN RED · JARVIS LIMITADO';else if(call('hasPkg','com.anthropic.claude')===true||call('hasPkg','com.anthropic.claude')==='true')t='CLAUDE CONECTADO';else t='CLAUDE NO INSTALADO';
  if(info.battery>=0)t+=' · BAT '+info.battery+'%'+(info.charging?' · CARGANDO':'');el.innerHTML='<b>◆</b> '+t}
+window.renderStatus=renderStatus;
+document.getElementById('status').addEventListener('click',()=>{if(window.__upd==='ready'||window.__upd==='perm')call('installUpdate')});
 
 // ---------- render ----------
 function tickClock(){const d=new Date(),h=d.getHours();
@@ -195,7 +216,20 @@ window.refreshAll=refreshAll;
 // ---------- dock y barra ----------
 const icons={phone:'<path d="M5 4l4 1 1 4-2 2a12 12 0 0 0 5 5l2-2 4 1 1 4c-9 3-20-8-15-15z"/>',tiktok:'<path d="M14 4v10a4 4 0 1 1-4-4M14 4c1 3 3 4 5 4"/>',camera:'<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/>',notes:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>'};
 const names={phone:'CALLER',tiktok:'TIKTOK',camera:'CÁMARA',notes:'NOTAS'};
+const iconCache={};
 const dock=document.getElementById('dock');
+function loadDock(){try{const d=JSON.parse(localStorage.getItem('dock2')||'null');if(Array.isArray(d)&&d.length===4)return d}catch(e){}return['phone','tiktok','camera','notes']}
+function saveDock(d){localStorage.setItem('dock2',JSON.stringify(d))}
+let pickSlot=null;
+function renderDock(){dock.innerHTML='';const D=loadDock();D.forEach((it,i)=>{const d=document.createElement('div');d.className='ic';
+  if(typeof it==='string'){d.innerHTML='<div class="hx">'+hexframe(icons[it])+'</div>'+names[it]}
+  else{if(!iconCache[it.pkg])iconCache[it.pkg]=call('icon',it.pkg)||'';d.innerHTML='<div class="hx">'+hexframe('')+'<img alt="" src="'+iconCache[it.pkg]+'"></div><span></span>';d.querySelector('span').textContent=it.name.toUpperCase().slice(0,9)}
+  let tm=null,fired=false;
+  d.addEventListener('pointerdown',()=>{fired=false;tm=setTimeout(()=>{fired=true;if(navigator.vibrate)navigator.vibrate(40);pickSlot=i;openDrawer()},700)});
+  ['pointerup','pointercancel','pointerleave'].forEach(t=>d.addEventListener(t,()=>clearTimeout(tm)));
+  d.onclick=()=>{if(fired)return;if(typeof it==='string'){if(!call('launchDock',it)){call('toast','No encontré esa app: ábrela desde el cajón');openDrawer()}}else if(!call('launch',it.pkg))call('toast','No se pudo abrir')};
+  dock.appendChild(d)})}
+
 for(const k of ['phone','tiktok','camera','notes']){const d=document.createElement('div');d.className='ic';d.innerHTML='<div class="hx">'+hexframe(icons[k])+'</div>'+names[k];d.onclick=()=>{if(!call('launchDock',k)){call('toast','No encontré esa app: ábrela desde el cajón');openDrawer()}};dock.appendChild(d)}
 const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=document.createElement('i');e.style.animation='none';const u=document.createElement('u');u.style.opacity=.35;e.appendChild(u);wave.appendChild(e)}
 document.getElementById('voice').addEventListener('click',e=>{if(e.target.closest('#chipNoche'))return;call('assistant')});
@@ -206,13 +240,14 @@ document.getElementById('agenda').addEventListener('click',()=>{if(window.__need
 
 // ---------- cajón de apps ----------
 const drawer=document.getElementById('drawer'),grid=document.getElementById('grid'),q=document.getElementById('q');
-let appsList=null;const iconCache={};
+let appsList=null;
 function buildGrid(filter){grid.innerHTML='';const f=(filter||'').toLowerCase();
- (appsList||[]).filter(a=>!f||a.name.toLowerCase().includes(f)).forEach(a=>{const d=document.createElement('div');d.className='app';d.dataset.pkg=a.pkg;d.innerHTML='<img alt=""><span></span>';d.querySelector('span').textContent=a.name;d.onclick=()=>{call('launch',a.pkg);closeDrawer()};grid.appendChild(d)});
+ if(pickSlot!==null&&!f){const r=document.createElement('div');r.className='app';r.style.gridColumn='1/-1';r.innerHTML='<span style="color:#FFC04D;font-size:14px;letter-spacing:.12em;padding:8px">↺ RESTABLECER ESTE ACCESO</span>';r.onclick=()=>{const D=loadDock(),def=['phone','tiktok','camera','notes'];D[pickSlot]=def[pickSlot];saveDock(D);pickSlot=null;closeDrawer();renderDock()};grid.appendChild(r)}
+ (appsList||[]).filter(a=>!f||a.name.toLowerCase().includes(f)).forEach(a=>{const d=document.createElement('div');d.className='app';d.dataset.pkg=a.pkg;d.innerHTML='<img alt=""><span></span>';d.querySelector('span').textContent=a.name;d.onclick=()=>{if(pickSlot!==null){const D=loadDock();D[pickSlot]={pkg:a.pkg,name:a.name};saveDock(D);pickSlot=null;closeDrawer();renderDock();return}call('launch',a.pkg);closeDrawer()};grid.appendChild(d)});
  loadIcons()}
 function loadIcons(){const imgs=[...grid.querySelectorAll('.app')];let i=0;(function next(){const end=Math.min(i+6,imgs.length);for(;i<end;i++){const el=imgs[i],p=el.dataset.pkg;if(!iconCache[p])iconCache[p]=call('icon',p)||'';el.querySelector('img').src=iconCache[p]}if(i<imgs.length)setTimeout(next,0)})()}
-function openDrawer(){if(!appsList){try{appsList=JSON.parse(call('apps')||'[]')}catch(e){appsList=[]}}q.value='';buildGrid('');drawer.classList.add('open')}
-function closeDrawer(){drawer.classList.remove('open');q.blur();grid.scrollTop=0}
+function openDrawer(){q.placeholder=pickSlot!==null?'ELEGIR APP PARA EL DOCK':'BUSCAR APP';if(!appsList){try{appsList=JSON.parse(call('apps')||'[]')}catch(e){appsList=[]}}q.value='';buildGrid('');drawer.classList.add('open')}
+function closeDrawer(){pickSlot=null;q.placeholder='BUSCAR APP';drawer.classList.remove('open');q.blur();grid.scrollTop=0}
 q.addEventListener('input',()=>buildGrid(q.value));
 document.getElementById('dx').onclick=closeDrawer;
 window.onBack=()=>{if(drawer.classList.contains('open'))closeDrawer()};
@@ -221,11 +256,19 @@ window.onHome=()=>{closeDrawer();appsList=null};
 (function(){let y0=null,x0=null;stage.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;x0=e.touches[0].clientX},{passive:true});stage.addEventListener('touchend',e=>{if(y0===null)return;const dy=e.changedTouches[0].clientY-y0,dx=e.changedTouches[0].clientX-x0;y0=null;if(dy<-90&&Math.abs(dx)<Math.abs(dy))openDrawer()},{passive:true});
  let gy=null;grid.addEventListener('touchstart',e=>{gy=e.touches[0].clientY},{passive:true});grid.addEventListener('touchend',e=>{if(gy!==null&&grid.scrollTop<=0&&e.changedTouches[0].clientY-gy>140)closeDrawer();gy=null},{passive:true})})();
 
-refreshAll();setInterval(tickClock,5000);setInterval(refreshAll,60000);
+document.getElementById('btorch').addEventListener('click',()=>{const on=call('torch');document.getElementById('btorch').classList.toggle('on',on===true||on==='true')});
+document.getElementById('bset').addEventListener('click',()=>call('settings'));
+function renderMedia(){let m={};try{m=JSON.parse(call('media')||'{}')}catch(e){}const el=document.getElementById('bmid'),t=document.getElementById('bmidt');
+ if(m.active&&m.title){t.textContent=(m.playing?'❚❚ ':'▶ ')+m.title+(m.artist?' · '+m.artist:'');el.classList.toggle('on',!!m.playing);window.__media=true}
+ else{t.textContent='▲ APPS';el.classList.remove('on');window.__media=false}}
+document.getElementById('bmid').addEventListener('click',()=>{if(window.__media){call('mediaToggle');setTimeout(renderMedia,400)}else openDrawer()});
+setInterval(()=>{if(!document.hidden)renderMedia()},4000);
+(function(){const v=call('version');if(v)document.getElementById('ver').textContent='JARVIS '+v})();
+renderDock();renderMedia();refreshAll();setInterval(tickClock,5000);setInterval(refreshAll,60000);
 
 /* efecto holograma: flotar + paralaje con giroscopio */
 (function(){
- const L=[['.top,.sub',4],['.tag',8],['.lead',8],['.w',12],['.greet',14],['#clock',22],['.agbd,.agin,.agenda',10],['.voice',12],['.dock',16]];
+ const L=[['.top,.sub',4],['.tag',8],['.lead',8],['.w',12],['.greet',14],['#clock',22],['.agbd,.agin,.agenda',10],['.voice',12],['.dock',16],['.brow',14]];
  const items=[];let n=0;
  L.forEach(([sel,d],gi)=>{let k=0;document.querySelectorAll('#stage '+sel).forEach(el=>{
   const lead=sel==='.lead',ph=lead?k*1.7+8*1.7*0:(sel==='.tag'?k*1.7:(n++)*1.7+20);

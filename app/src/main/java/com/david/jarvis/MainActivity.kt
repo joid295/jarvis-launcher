@@ -35,6 +35,8 @@ import java.util.Calendar
 
 class MainActivity : Activity() {
 
+    companion object { @Volatile var visible = false }
+
     private lateinit var web: WebView
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -87,12 +89,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideStatusBar()
+        visible = true
         js("window.refreshAll&&refreshAll()")
-        Updater.check(this)
+        Updater.check(this) { js("window.renderStatus&&renderStatus()") }
+        Updater.pendingConfirm?.let { Updater.pendingConfirm = null; try { startActivity(it) } catch (e: Exception) {} }
     }
 
     override fun onStop() {
         super.onStop()
+        visible = false
         Updater.installIfReady(this)
     }
 
@@ -176,6 +181,60 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun requestNotifs() {
             runOnUiThread { try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (e: Exception) {} }
+        }
+
+        @JavascriptInterface
+        fun updateState(): String = Updater.state(this@MainActivity)
+
+        @JavascriptInterface
+        fun installUpdate() { runOnUiThread { Updater.installNow(this@MainActivity) } }
+
+        @JavascriptInterface
+        fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+
+        private var torchOn = false
+        @JavascriptInterface
+        fun torch(): Boolean {
+            return try {
+                val cm = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+                val id = cm.cameraIdList.firstOrNull {
+                    cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                } ?: return false
+                torchOn = !torchOn
+                cm.setTorchMode(id, torchOn)
+                torchOn
+            } catch (e: Exception) { torchOn = false; false }
+        }
+
+        @JavascriptInterface
+        fun settings() {
+            try { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
+        }
+
+        private fun activeMedia(): android.media.session.MediaController? = try {
+            val m = getSystemService(Context.MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+            val l = m.getActiveSessions(android.content.ComponentName(this@MainActivity, NotifService::class.java))
+            l.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: l.firstOrNull()
+        } catch (e: Exception) { null }
+
+        @JavascriptInterface
+        fun media(): String {
+            val o = JSONObject()
+            val c = activeMedia()
+            if (c == null) { o.put("active", false); return o.toString() }
+            val md = c.metadata
+            o.put("active", true)
+            o.put("title", md?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "")
+            o.put("artist", md?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: "")
+            o.put("playing", c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING)
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun mediaToggle() {
+            val c = activeMedia() ?: return
+            if (c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) c.transportControls.pause()
+            else c.transportControls.play()
         }
 
         @JavascriptInterface

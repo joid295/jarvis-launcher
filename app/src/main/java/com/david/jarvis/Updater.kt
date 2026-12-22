@@ -34,8 +34,27 @@ object Updater {
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
+    @Volatile var pendingConfirm: Intent? = null
+
+    /** "none" | "ready" (descargada, falta instalar) | "perm" (falta permitir instalar) */
+    fun state(c: Context): String {
+        val pend = prefs(c).getLong("pending", 0)
+        if (pend <= currentCode(c) || !apk(c).exists()) return "none"
+        return if (c.packageManager.canRequestPackageInstalls()) "ready" else "perm"
+    }
+
+    /** Toque del usuario en «ACTUALIZACIÓN LISTA». */
+    fun installNow(act: Activity) {
+        if (!act.packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(act, "Activa «Permitir de esta fuente» para Jarvis y vuelve", Toast.LENGTH_LONG).show()
+            act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)))
+            return
+        }
+        installIfReady(act)
+    }
+
     /** Llamar en onResume (primer plano). Descarga si hay versión nueva. */
-    fun check(act: Activity) {
+    fun check(act: Activity, onChange: () -> Unit = {}) {
         val p = prefs(act)
         val pending = p.getLong("pending", 0)
         if (pending in 1..currentCode(act)) { apk(act).delete(); p.edit().remove("pending").apply() }
@@ -57,13 +76,7 @@ object Updater {
                     }
                     if (url != null && download(url, apk(act))) {
                         p.edit().putLong("pending", code).apply()
-                        act.runOnUiThread {
-                            if (!act.packageManager.canRequestPackageInstalls() && !p.getBoolean("askedPerm", false)) {
-                                p.edit().putBoolean("askedPerm", true).apply()
-                                Toast.makeText(act, "Activa «Permitir de esta fuente» para Jarvis y vuelve", Toast.LENGTH_LONG).show()
-                                act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)))
-                            }
-                        }
+                        act.runOnUiThread { onChange() }
                     }
                 }
             } catch (_: Exception) {
@@ -113,9 +126,14 @@ class UpdateReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -1) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
-            val confirm = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-            confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try { c.startActivity(confirm) } catch (_: Exception) {}
+            val confirm = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (MainActivity.visible) {
+                try { c.startActivity(confirm) } catch (_: Exception) { Updater.pendingConfirm = confirm }
+            } else {
+                // Android no deja abrir pantallas desde segundo plano: se muestra al volver a Jarvis.
+                Updater.pendingConfirm = confirm
+            }
         }
     }
 }
