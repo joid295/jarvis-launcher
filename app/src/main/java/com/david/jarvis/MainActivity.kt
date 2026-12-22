@@ -193,6 +193,12 @@ class MainActivity : Activity() {
         return "Enfoque terminado"
     }
 
+    private fun launchPkg(pkg: String) { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    private fun openUrl(url: String, pkg: String) {
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (try { packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }) i.setPackage(pkg)
+        startActivity(i)
+    }
     private fun needAccess(): String { try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}; return "Activa «Jarvis» en Accesibilidad para esto" }
     private fun acc(f: (JarvisAccess) -> String): String = JarvisAccess.inst?.let(f) ?: needAccess()
 
@@ -364,6 +370,43 @@ class MainActivity : Activity() {
         val ideaM = Regex("^\\s*(idea|anota|apunta|nota|guarda la idea)\\b\\s*[:,]?\\s*(.+)", RegexOption.IGNORE_CASE).find(raw)
         return when {
             ideaM != null -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
+            // ---- manos por app (WhatsApp, Truecaller, Notas, Brave): se guían por el nombre de los botones ----
+            Regex("^(que botones ves|que ves en pantalla|botones de esta pantalla)").containsMatchIn(t) -> acc { val l = it.buttonLabels(); if (l.isEmpty()) "No veo botones con nombre" else "Veo: " + l.joinToString(", ") }
+            Regex("^(envia|enviar|enviado|enviala|envialo|manda el mensaje|mandalo|mandala|dale a enviar)$").containsMatchIn(t) -> acc { if (it.clickAny("enviar", "send")) "Enviado" else "No veo el botón de enviar" }
+            Regex("^(escribe|teclea|dicta|escribe aqui)\\s+(?!a\\s|le\\s|al\\s)").containsMatchIn(t) && !has("que diga", "que dice") -> {
+                val tx = Regex("(?i)^\\s*(?:escribe|teclea|dicta)(?:\\s+aqu[ií])?\\s+(.+)$").find(raw)?.groupValues?.get(1)?.trim()?.replaceFirstChar { it.uppercase() } ?: ""
+                acc { if (tx.isNotEmpty() && it.typeText(tx)) "Escrito" else "No encuentro dónde escribir" }
+            }
+            Regex("^(abre\\s+)?(el\\s+)?chat\\s+(de|con)\\s+").containsMatchIn(t) || Regex("^abre (el )?whatsapp de ").containsMatchIn(t) -> {
+                val nm = t.replace(Regex("^(abre\\s+)?(el\\s+)?(chat\\s+(de|con)|whatsapp de)\\s+(mi\\s+)?"), "").trim()
+                withContact(nm) { c ->
+                    val num = c.second.filter { it.isDigit() || it == '+' }.let { n -> if (n.startsWith("+")) n.drop(1) else if (n.startsWith("0") && n.length == 10) "593" + n.drop(1) else n }
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num")).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Chat con ${c.first}"
+                }
+            }
+            has("en whatsapp") && has("busca", "buscar") -> {
+                val qy = t.replace(Regex("^(busca|buscar)\\s+(a\\s+)?"), "").replace(Regex("\\s+en whatsapp$"), "").trim()
+                acc { a -> launchPkg("com.whatsapp"); web.postDelayed({ a.clickAny("buscar", "search"); web.postDelayed({ a.typeText(qy) }, 900) }, 1800); "Buscando $qy en WhatsApp" }
+            }
+            has("truecaller") && Regex("\\d{6,}").containsMatchIn(t.replace(" ", "")) || Regex("^(quien es el|de quien es el) ").containsMatchIn(t) -> {
+                val dg = t.filter { it.isDigit() }
+                if (dg.length < 6) "Dime el número completo" else acc { a -> launchPkg("com.truecaller"); web.postDelayed({ a.clickAny("buscar", "search"); web.postDelayed({ a.typeText(dg) }, 900) }, 2000); "Buscando $dg en Truecaller" }
+            }
+            Regex("^(nueva nota|crea una nota|crear nota|abre una nota nueva|nota nueva)").containsMatchIn(t) -> {
+                val body = Regex("(?i)^\\s*(?:nueva nota|nota nueva|crea una nota|crear nota|abre una nota nueva)\\s*(?:que diga|que dice|con|:|,)?\\s*(.*)$").find(raw)?.groupValues?.get(1)?.trim().orEmpty()
+                val pk = dockCandidates("notes").firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+                if (pk == null) "No encuentro tu app de notas" else acc { a -> launchPkg(pk); web.postDelayed({ a.clickAny("nueva", "nuevo", "agregar", "anadir", "crear", "add", "new"); if (body.isNotEmpty()) web.postDelayed({ a.typeText(body.replaceFirstChar { c -> c.uppercase() }) }, 1500) }, 1800); if (body.isEmpty()) "Nota nueva" else "Nota nueva escrita" }
+            }
+            has("youtube music", "you tube music") && has("pon", "reproduce", "busca") -> {
+                val qy = t.replace(Regex("^(pon|ponme|reproduce|busca)\\s+(la\\s+)?(musica|cancion)?\\s*(de\\s+)?"), "").replace(Regex("\\s+en (youtube|you tube) music$"), "").trim()
+                openUrl("https://music.youtube.com/search?q=" + Uri.encode(qy), "com.brave.browser"); "Buscando $qy en YouTube Music"
+            }
+            has("en brave") && has("busca", "buscar") -> {
+                val qy = t.replace(Regex("^(busca|buscar)(me)?\\s+"), "").replace(Regex("\\s+en brave$"), "").trim()
+                openUrl("https://www.google.com/search?q=" + Uri.encode(qy), "com.brave.browser"); "Buscando $qy en Brave"
+            }
+            Regex("^(nueva pestana|abre una pestana|pestana nueva)").containsMatchIn(t) -> acc { a -> launchPkg("com.brave.browser"); web.postDelayed({ a.clickAny("nueva pestana", "new tab", "pestanas", "tabs") }, 1500); "Pestaña nueva" }
+
             has("termina el enfoque", "fin del enfoque", "desactiva el enfoque", "ya termine de estudiar", "termine de estudiar", "salir del modo estudio", "quita el modo estudio") -> setFocus(false)
             has("bloquea", "bloquear", "apaga la pantalla") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN); "Bloqueado" }
             has("captura de pantalla", "pantallazo", "haz una captura", "toma una captura") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT); "Captura tomada" }
@@ -613,7 +656,7 @@ class MainActivity : Activity() {
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
                 "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
-                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
+                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; envía; escribe TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; qué botones ves. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
             try {

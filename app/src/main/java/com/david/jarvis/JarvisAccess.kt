@@ -39,6 +39,41 @@ class JarvisAccess : AccessibilityService() {
         return false
     }
 
+    /** Prueba varios nombres hasta que uno se pueda tocar. */
+    fun clickAny(vararg names: String): Boolean = names.any { clickText(it) }
+
+    /** Escribe [text] en el campo que tenga el foco (o el primer campo editable). Solo pone lo que tú dictas. */
+    fun typeText(text: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        var target: AccessibilityNodeInfo? = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+        if (target == null) {
+            fun walk(n: AccessibilityNodeInfo?) { if (n == null || target != null) return; if (n.isEditable) { target = n; return }; for (i in 0 until n.childCount) walk(n.getChild(i)) }
+            walk(root)
+        }
+        val t = target ?: return false
+        t.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val b = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        return t.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)
+    }
+
+    /** Nombres de los botones visibles (solo etiquetas de botones, no el contenido de chats). Sirve para afinar. */
+    fun buttonLabels(): List<String> {
+        val root = rootInActiveWindow ?: return emptyList()
+        val out = LinkedHashSet<String>()
+        fun walk(n: AccessibilityNodeInfo?) {
+            if (n == null || out.size >= 14) return
+            if (n.isClickable && !n.isEditable) {
+                val d = n.contentDescription?.toString()?.trim().orEmpty()
+                val id = n.viewIdResourceName?.substringAfter(":id/").orEmpty()
+                val l = if (d.isNotEmpty() && d.length <= 24) d else if (id.isNotEmpty()) id else ""
+                if (l.isNotEmpty()) out.add(l)
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i))
+        }
+        walk(root)
+        return out.toList()
+    }
+
     fun tap(xf: Float, yf: Float) {
         val m = resources.displayMetrics
         val p = Path().apply { moveTo(m.widthPixels * xf, m.heightPixels * yf) }
