@@ -304,7 +304,7 @@ function renderMedia(){let m={};try{m=JSON.parse(call('media')||'{}')}catch(e){}
 document.getElementById('bmid').addEventListener('click',()=>{if(window.__media){call('mediaToggle');setTimeout(renderMedia,400)}else openDrawer()});
 setInterval(()=>{if(!document.hidden)renderMedia()},4000);
 (function(){const v=call('version');if(v)document.getElementById('ver').textContent='JARVIS '+v})();
-renderDock();renderMedia();refreshAll();setInterval(tickClock,5000);setInterval(refreshAll,60000);
+tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();window.__ready=1;renderMedia()},60));setInterval(tickClock,5000);setInterval(refreshAll,60000);
 
 /* holograma: capas con flotación (CSS, en el compositor) + paralaje con giroscopio */
 (function(){

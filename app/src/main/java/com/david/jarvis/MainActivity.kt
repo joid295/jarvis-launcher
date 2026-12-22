@@ -103,10 +103,13 @@ class MainActivity : Activity() {
         super.onResume()
         hideStatusBar()
         visible = true
-        autoSetup()
-        if (Actions.autoOn(this)) Actions.schedule(this)
-        js("window.refreshAll&&refreshAll()")
-        Updater.check(this, false) { js("window.renderStatus&&renderStatus()") }
+        web.postDelayed({
+            if (!visible) return@postDelayed
+            autoSetup()
+            if (Actions.autoOn(this)) Actions.schedule(this)
+            Updater.check(this, false) { js("window.renderStatus&&renderStatus()") }
+        }, 1500)
+        js("window.refreshAll&&window.__ready&&refreshAll()")
         Updater.pendingConfirm?.let { Updater.pendingConfirm = null; try { startActivity(it) } catch (e: Exception) {} }
     }
 
@@ -160,13 +163,15 @@ class MainActivity : Activity() {
     private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").trim()
     private fun q(s: String) = org.json.JSONObject.quote(s)
 
-    private fun startListen() {
+    private fun startListen(useGoogle: Boolean = true) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 9); return
         }
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { js("window.onHeardErr&&onHeardErr('Sin reconocimiento de voz en este teléfono')"); return }
         stopListen()
-        val r = android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+        val g = android.content.ComponentName("com.google.android.googlequicksearchbox", "com.google.android.voicesearch.serviceapi.GoogleRecognitionService")
+        val googleOk = useGoogle && try { packageManager.getServiceInfo(g, 0); true } catch (e: Exception) { false }
+        val r = if (googleOk) android.speech.SpeechRecognizer.createSpeechRecognizer(this, g) else android.speech.SpeechRecognizer.createSpeechRecognizer(this)
         recognizer = r
         r.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) { js("window.onListen&&onListen()") }
@@ -175,7 +180,8 @@ class MainActivity : Activity() {
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onError(e: Int) {
-                val m = if (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "No te escuché" else "Error de voz ($e)"
+                if (googleOk && (e == android.speech.SpeechRecognizer.ERROR_CLIENT || e == 12 || e == 13)) { runOnUiThread { startListen(false) }; return }
+                val m = if (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "No te escuché" else if (e == android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "Falta permiso de micrófono" else if (e == android.speech.SpeechRecognizer.ERROR_NETWORK || e == android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT) "Sin internet para la voz" else "Error de voz ($e)"
                 js("window.onHeardErr&&onHeardErr(${q(m)})")
             }
             override fun onPartialResults(b: Bundle?) {
