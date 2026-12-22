@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         hideStatusBar()
         visible = true
         js("window.refreshAll&&refreshAll()")
-        Updater.check(this) { js("window.renderStatus&&renderStatus()") }
+        Updater.check(this, false) { js("window.renderStatus&&renderStatus()") }
         Updater.pendingConfirm?.let { Updater.pendingConfirm = null; try { startActivity(it) } catch (e: Exception) {} }
     }
 
@@ -195,6 +195,14 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun requestNotifs() {
             runOnUiThread { try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (e: Exception) {} }
+        }
+
+        @JavascriptInterface
+        fun checkUpdate() {
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, "Buscando actualización…", Toast.LENGTH_SHORT).show()
+                Updater.check(this@MainActivity, true) { js("window.renderStatus&&renderStatus()") }
+            }
         }
 
         @JavascriptInterface

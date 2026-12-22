@@ -19,7 +19,7 @@ import java.net.URL
 /** Actualizador propio: mira Releases de GitHub, descarga el APK nuevo y lo instala. */
 object Updater {
     private const val API = "https://api.github.com/repos/joid295/jarvis-launcher/releases/latest"
-    private const val EVERY_MS = 3 * 60 * 60 * 1000L
+    private const val EVERY_MS = 10 * 60 * 1000L
     @Volatile private var busy = false
 
     private fun prefs(c: Context) = c.getSharedPreferences("upd", Context.MODE_PRIVATE)
@@ -54,12 +54,12 @@ object Updater {
     }
 
     /** Llamar en onResume (primer plano). Descarga si hay versión nueva. */
-    fun check(act: Activity, onChange: () -> Unit = {}) {
+    fun check(act: Activity, force: Boolean = false, onChange: () -> Unit = {}) {
         val p = prefs(act)
         val pending = p.getLong("pending", 0)
         if (pending in 1..currentCode(act)) { apk(act).delete(); p.edit().remove("pending").apply() }
-        if (busy || System.currentTimeMillis() - p.getLong("last", 0) < EVERY_MS) return
-        if (!onWifi(act)) return
+        if (busy || (!force && System.currentTimeMillis() - p.getLong("last", 0) < EVERY_MS)) return
+        if (!onWifi(act)) { if (force) act.runOnUiThread { Toast.makeText(act, "Necesito wifi para buscar actualizaciones", Toast.LENGTH_SHORT).show() }; return }
         busy = true
         Thread {
             try {
@@ -67,6 +67,7 @@ object Updater {
                 val tag = j.getString("tag_name")               // v0.1.N
                 val code = 100L + (tag.substringAfterLast('.').toLongOrNull() ?: 0L)
                 p.edit().putLong("last", System.currentTimeMillis()).apply()
+                if (force && code <= currentCode(act)) act.runOnUiThread { Toast.makeText(act, "Jarvis está al día (" + tag + ")", Toast.LENGTH_SHORT).show() }
                 if (code > currentCode(act) && p.getLong("pending", 0) != code) {
                     val assets = j.getJSONArray("assets")
                     var url: String? = null
