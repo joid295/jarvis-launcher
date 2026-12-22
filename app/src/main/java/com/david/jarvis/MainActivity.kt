@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.media.AudioManager
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -136,6 +137,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        stopListen()
         visible = false
     }
 
@@ -147,7 +149,126 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 9 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListen()
         js("window.refreshAll&&refreshAll()")
+    }
+
+
+    // ---------- voz y órdenes ----------
+    private var recognizer: android.speech.SpeechRecognizer? = null
+
+    private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").trim()
+    private fun q(s: String) = org.json.JSONObject.quote(s)
+
+    private fun startListen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 9); return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { js("window.onHeardErr&&onHeardErr('Sin reconocimiento de voz en este teléfono')"); return }
+        stopListen()
+        val r = android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer = r
+        r.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(p: Bundle?) { js("window.onListen&&onListen()") }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) { js("window.onMic&&onMic($v)") }
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(e: Int) {
+                val m = if (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "No te escuché" else "Error de voz ($e)"
+                js("window.onHeardErr&&onHeardErr(${q(m)})")
+            }
+            override fun onPartialResults(b: Bundle?) {
+                val t = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                js("window.onHeard&&onHeard(${q(t)},false)")
+            }
+            override fun onResults(b: Bundle?) {
+                val t = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                if (t.isEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return }
+                val reply = try { runCommand(t) } catch (e: Exception) { "No pude hacerlo" }
+                js("window.onHeard&&onHeard(${q(t)},true,${q(reply)})")
+            }
+            override fun onEvent(t: Int, b: Bundle?) {}
+        })
+        r.startListening(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
+            putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        })
+    }
+
+    private fun stopListen() { try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
+
+    /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
+    private fun runCommand(raw: String): String {
+        val t = norm(raw)
+        fun has(vararg k: String) = k.any { t.contains(it) }
+        val off = has("desactiva", "apaga", "quita", "cancela")
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val num = Regex("(\\d{1,3})").find(t)?.value?.toIntOrNull()
+        val perm = { m: String -> Actions.openPermission(this, m); "Falta un permiso, actívalo y repite" }
+        fun act(f: (Context) -> Boolean, ok: String): String {
+            val m = Actions.missing(this); if (m.isNotEmpty()) return perm(m)
+            return if (f(this)) ok else "No se pudo"
+        }
+        return when {
+            has("modo noche") -> act({ Actions.noche(it) }, "Modo noche activado")
+            has("modo dia") -> act({ Actions.dia(it) }, "Modo día activado")
+            has("linterna") -> try {
+                val cm = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+                val id = cm.cameraIdList.first { cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+                cm.setTorchMode(id, !off); if (off) "Linterna apagada" else "Linterna encendida"
+            } catch (e: Exception) { "No pude usar la linterna" }
+            has("no molest") -> {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (!nm.isNotificationPolicyAccessGranted) perm("dnd")
+                else { nm.setInterruptionFilter(if (off) android.app.NotificationManager.INTERRUPTION_FILTER_ALL else android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS); if (off) "No molestar apagado" else "No molestar activado" }
+            }
+            has("volumen") || has("silencio") -> {
+                val mx = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC); val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                val v = when { has("silencio", "mute") -> 0; has("maximo") -> mx; has("sube", "subir", "mas") -> minOf(mx, cur + mx / 6 + 1); has("baja", "bajar", "menos") -> maxOf(0, cur - mx / 6 - 1); num != null -> mx * num.coerceIn(0, 100) / 100; else -> -1 }
+                if (v < 0) "¿A qué volumen?" else { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0); "Volumen al " + (v * 100 / mx) + "%" }
+            }
+            has("brillo") -> {
+                if (!Settings.System.canWrite(this)) perm("write")
+                else if (has("automatic")) { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 1); "Brillo automático" }
+                else if (num != null) { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0); Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, maxOf(1, 255 * num.coerceIn(0, 100) / 100)); "Brillo al $num%" }
+                else "¿A qué porcentaje?"
+            }
+            has("alarma") -> {
+                val m = Regex("(\\d{1,2})(?::(\\d{2}))?").find(t)
+                if (m == null) "¿A qué hora?" else {
+                    var h = m.groupValues[1].toInt(); var mi = m.groupValues[2].toIntOrNull() ?: 0
+                    if (has("y media")) mi = 30 else if (has("y cuarto")) mi = 15
+                    if (has("tarde", "noche") && h < 12) h += 12
+                    if (h > 23) "Hora inválida" else {
+                        startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR, h).putExtra(android.provider.AlarmClock.EXTRA_MINUTES, mi).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        "Alarma a las %d:%02d".format(h, mi)
+                    }
+                }
+            }
+            has("temporizador") -> {
+                if (num == null) "¿Cuánto tiempo?" else {
+                    val sec = if (has("segundo")) num else if (has("hora")) num * 3600 else num * 60
+                    startActivity(Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_LENGTH, sec).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Temporizador de " + (if (has("segundo")) "$num s" else if (has("hora")) "$num h" else "$num min")
+                }
+            }
+            has("wifi") -> { startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Panel de internet" }
+            has("bluetooth") -> { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Ajustes de Bluetooth" }
+            has("ajustes", "configuracion") -> { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Abriendo ajustes" }
+            has("bateria") -> { val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); "Batería al " + ((b?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0) * 100 / maxOf(1, b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100)) + "%" }
+            has("que hora") -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()).let { "Son las $it" }
+            Regex("^(abre|abrir|abri|ejecuta|inicia|lanza)\\b").containsMatchIn(t) -> {
+                val name = t.replace(Regex("^(abre|abrir|abri|ejecuta|inicia|lanza)\\s+(la\\s+|el\\s+|mi\\s+)?(app\\s+|aplicacion\\s+)?"), "").trim()
+                val list = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .map { Pair(norm(it.loadLabel(packageManager).toString()), it.activityInfo.packageName) }
+                val hit = list.firstOrNull { it.first == name } ?: list.filter { it.first.contains(name) || name.contains(it.first) }.minByOrNull { it.first.length }
+                if (name.isEmpty() || hit == null) "No encontré «$name»" else { packageManager.getLaunchIntentForPackage(hit.second)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; "Abriendo " + name }
+            }
+            else -> "No entendí: «$raw»"
+        }
     }
 
     private fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
@@ -255,6 +376,12 @@ class MainActivity : Activity() {
         fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
 
         private var torchOn = false
+        @JavascriptInterface
+        fun listen() { runOnUiThread { startListen() } }
+
+        @JavascriptInterface
+        fun stopListen() { runOnUiThread { this@MainActivity.stopListen() } }
+
         @JavascriptInterface
         fun torch(): Boolean {
             return try {

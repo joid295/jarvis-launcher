@@ -133,7 +133,7 @@ const GB=1024*1024*1024;
 const mock={info:()=>JSON.stringify({storageTotal:512*GB*0.93,storageFree:422*GB,ramTotal:7.6*GB,net:'wifi',battery:60}),
  nextEvent:()=>JSON.stringify({perm:true,today:1,event:{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false}}),
  apps:()=>JSON.stringify(['Calculadora','Calendario','Cámara','Chrome','Claude','Contactos','Galería','Mensajes','Reloj','Teléfono','TikTok','WhatsApp','YouTube Music'].map(n=>({name:n,pkg:'x.'+n}))),
- icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},usageWeek:()=>'[0,35,0,0,0,0,0]',usageOk:()=>true,requestUsage:()=>{},noche:()=>'ok',dia:()=>'ok',isNight:()=>false,lastCrash:()=>'',clearCrash:()=>{},logJs:()=>{},nocheAuto:()=>'on',nocheAutoState:()=>false,homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{},navInset:()=>126,appInfo:()=>{}};
+ icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},usageWeek:()=>'[0,35,0,0,0,0,0]',usageOk:()=>true,requestUsage:()=>{},listen:()=>{setTimeout(()=>{onListen();setInterval(()=>onMic(Math.random()*10),90);setTimeout(()=>onHeard('modo noche',true,'Modo noche activado'),2500)},300)},stopListen:()=>{},noche:()=>'ok',dia:()=>'ok',isNight:()=>false,lastCrash:()=>'',clearCrash:()=>{},logJs:()=>{},nocheAuto:()=>'on',nocheAutoState:()=>false,homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:false}),mediaToggle:()=>{},navInset:()=>126,appInfo:()=>{}};
 const B=window.Jarvis||mock;
 function call(n,...a){try{return B[n](...a)}catch(e){return null}}
 function pt(cx,cy,r,deg){const a=deg*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]}
@@ -256,7 +256,17 @@ function renderDock(){dock.innerHTML='';const D=loadDock();D.forEach((it,i)=>{co
 
 for(const k of ['phone','tiktok','camera','notes']){const d=document.createElement('div');d.className='ic';d.innerHTML='<div class="hx">'+hexframe(icons[k])+'</div>'+names[k];d.onclick=()=>{if(!call('launchDock',k)){call('toast','No encontré esa app: ábrela desde el cajón');openDrawer()}};dock.appendChild(d)}
 const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=document.createElement('i');e.style.animation='none';const u=document.createElement('u');u.style.opacity=.35;e.appendChild(u);wave.appendChild(e)}
-document.getElementById('voice').addEventListener('click',()=>call('assistant'));
+(function(){const v=document.getElementById('voice'),W=document.getElementById('wave'),us=[...W.querySelectorAll('u')],hist=new Array(us.length).fill(0);let on=false,hideT=null;
+ const tx=document.createElement('div');tx.id='vtxt';tx.style.cssText='position:absolute;left:300px;right:40px;top:0;bottom:0;display:none;align-items:center;font-size:30px;letter-spacing:.06em;color:#FFD27A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(3,10,14,.88)';v.appendChild(tx);
+ function reset(){on=false;us.forEach(u=>{u.style.height='6px';u.style.opacity='.35';u.style.background='#5CC8E0'});hist.fill(0)}
+ function show(t,c){clearTimeout(hideT);tx.style.display='flex';tx.style.color=c||'#FFD27A';tx.textContent=t}
+ function hide(ms){clearTimeout(hideT);hideT=setTimeout(()=>{tx.style.display='none'},ms)}
+ window.onListen=()=>{on=true;show('ESCUCHANDO…','#8FD3E3')};
+ window.onMic=r=>{if(!on)return;const l=Math.max(0,Math.min(1,(r+2)/12));hist.shift();hist.push(l);us.forEach((u,i)=>{u.style.height=(6+hist[i]*54)+'px';u.style.opacity=.45+hist[i]*.55})};
+ window.onHeard=(t,fin,rep)=>{show(fin?rep:t,fin?'#FFD27A':'#CFEFF5');if(fin){reset();hide(4500);renderStatus&&0;setTimeout(()=>{renderInfo()},800)}};
+ window.onHeardErr=m=>{reset();show(m,'#FFC04D');hide(2500)};
+ v.addEventListener('click',()=>{if(on){call('stopListen');reset();tx.style.display='none';return}call('listen')});
+ v.addEventListener('contextmenu',e=>e.preventDefault())})();
 (function(){const n=document.querySelector('#voice .n');let tm=null;
  n.addEventListener('pointerdown',e=>{e.stopPropagation();tm=setTimeout(()=>{if(navigator.vibrate)navigator.vibrate(40);const r=call('nocheAuto');call('toast',r==='on'?'Automatismo noche/día: ACTIVADO (23:00 noche · 6:00 día)':r==='off'?'Automatismo noche/día: DESACTIVADO':'Falta un permiso; vuelve a mantener pulsado')},800)});
  ['pointerup','pointercancel','pointerleave'].forEach(t=>n.addEventListener(t,()=>clearTimeout(tm)))})();
