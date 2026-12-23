@@ -491,6 +491,20 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Bloquea como administrador del dispositivo. La primera vez abre la pantalla para que David lo active. */
+    private fun lockScreen(): String {
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+        val me = android.content.ComponentName(this, LockAdmin::class.java)
+        return try {
+            if (dpm.isAdminActive(me)) { dpm.lockNow(); "Bloqueado" } else {
+                startActivity(Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, me)
+                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Jarvis solo lo usa para bloquear la pantalla cuando se lo pides."))
+                "Actívalo en la pantalla que abrí y repite la orden"
+            }
+        } catch (e: Exception) { Report.add(this, "bloqueo: " + e.javaClass.simpleName); "Este teléfono no me dejó bloquear" }
+    }
+
     private fun addIdea(t: String) {
         val a = try { JSONArray(bp().getString("ideas", "[]")) } catch (e: Exception) { JSONArray() }
         val n = JSONArray(); n.put(JSONObject().put("t", t.trim()).put("at", System.currentTimeMillis()))
@@ -816,7 +830,8 @@ class MainActivity : Activity() {
             Regex("^(nueva pestana|abre una pestana|pestana nueva)").containsMatchIn(t) -> { openUrl("https://www.google.com", "com.brave.browser"); "Pestaña nueva" }
 
             has("termina el enfoque", "fin del enfoque", "desactiva el enfoque", "ya termine de estudiar", "termine de estudiar", "salir del modo estudio", "quita el modo estudio") -> setFocus(false)
-            has("bloquea", "bloquear", "apaga la pantalla", "captura de pantalla", "pantallazo", "haz una captura", "toma una captura", "ve atras", "vuelve atras", "da atras", "regresa", "apps recientes", "aplicaciones recientes", "recientes", "desplaza abajo", "desplazate abajo", "scroll abajo", "baja la pagina", "desplaza arriba", "desplazate arriba", "scroll arriba", "sube la pagina", "activa el control", "activar control total", "permiso de accesibilidad") -> sinManos
+            Regex("\\b(bloquea|bloquear|bloqueate)\\b").containsMatchIn(t) || has("apaga la pantalla") -> lockScreen()
+            has("captura de pantalla", "pantallazo", "haz una captura", "toma una captura", "ve atras", "vuelve atras", "da atras", "regresa", "apps recientes", "aplicaciones recientes", "recientes", "desplaza abajo", "desplazate abajo", "scroll abajo", "baja la pagina", "desplaza arriba", "desplazate arriba", "scroll arriba", "sube la pagina", "activa el control", "activar control total", "permiso de accesibilidad") -> sinManos
             has("ve al inicio", "pantalla de inicio", "ir al inicio") -> { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Inicio" }
             has("abre las notificaciones", "abre notificaciones", "baja las notificaciones", "panel de notificaciones") -> panel("expandNotificationsPanel", "Notificaciones")
             has("ajustes rapidos", "panel rapido") -> panel("expandSettingsPanel", "Ajustes rápidos")
@@ -1067,7 +1082,7 @@ class MainActivity : Activity() {
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
                 voiceNote + "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
-                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; ve al inicio; abre las notificaciones; ajustes rápidos; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; responde a NOMBRE que TEXTO; idea TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
+                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; ve al inicio; abre las notificaciones; ajustes rápidos; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; responde a NOMBRE que TEXTO; idea TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
         val limit = System.currentTimeMillis() + 20000 // nunca dejar a David esperando más de unos segundos
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
