@@ -17,7 +17,6 @@ object Report {
         val ver = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (_: Exception) { "?" }
         val crash = try { java.io.File(c.filesDir, "crash.txt").takeIf { it.exists() }?.readText()?.take(1500) } catch (_: Exception) { null }
         return "REPORTE JARVIS $ver · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\n" +
-            "permiso modo banco: ${BankGuard.granted(c)} · accesibilidad de Jarvis activa: ${JarvisAccess.inst != null}\n" +
             (p(c).getString("log", "") ?: "").ifEmpty { "(sin eventos)" } +
             (if (crash != null) "\n--- último cierre ---\n$crash" else "")
     }

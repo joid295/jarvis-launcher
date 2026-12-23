@@ -122,13 +122,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        BankGuard.start(this)
         hideStatusBar()
-        web.postDelayed({
-            val p = getSharedPreferences("act", MODE_PRIVATE)
-            val msg = p.getString("bankMsg", "") ?: ""
-            if (visible && msg.isNotEmpty()) { p.edit().remove("bankMsg").apply(); js("window.onHeard&&onHeard('abrir el banco',true,${q(msg)})") }
-        }, 2500)
         visible = true; resumedNow = true
         try { web.onResume(); web.resumeTimers() } catch (_: Exception) {}
         web.postDelayed({
@@ -471,14 +465,18 @@ class MainActivity : Activity() {
         return c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
     private fun beep(kind: Int) { try { android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 55).startTone(kind, 90) } catch (_: Exception) {} }
-    private fun launchPkg(pkg: String) { packageManager.getLaunchIntentForPackage(pkg)?.let { BankGuard.open(this, it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), pkg) } }
+    private fun launchPkg(pkg: String) { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     private fun openUrl(url: String, pkg: String) {
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (try { packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }) i.setPackage(pkg)
         startActivity(i)
     }
-    private fun needAccess(): String = "Esta versión de prueba no tiene accesibilidad, así que eso no puedo hacerlo"
-    private fun acc(f: (JarvisAccess) -> String): String = JarvisAccess.inst?.let(f) ?: needAccess()
+    private val sinManos = "Para eso necesitaría accesibilidad, y con ella tu banco no abre"
+    /** Baja el panel de avisos o el de ajustes rápidos sin accesibilidad. */
+    private fun panel(metodo: String, ok: String): String = try {
+        val sb: Any = getSystemService("statusbar") ?: throw IllegalStateException("sin barra de estado")
+        Class.forName("android.app.StatusBarManager").getMethod(metodo).invoke(sb); ok
+    } catch (e: Exception) { Report.add(this, "panel $metodo: " + e.javaClass.simpleName); "Este teléfono no me deja abrirlo" }
 
     private fun addIdea(t: String) {
         val a = try { JSONArray(bp().getString("ideas", "[]")) } catch (e: Exception) { JSONArray() }
@@ -724,12 +722,6 @@ class MainActivity : Activity() {
     private fun stopListen() { gemTok++; try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
 
     /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
-    private fun openBank(): String {
-        val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName }
-        val pkg = apps.firstOrNull { it == "com.yellowpepper.pichincha" } ?: apps.firstOrNull { BankGuard.isBank(it) } ?: return "No encuentro la app del banco"
-        launchPkg(pkg); return "Abriendo el banco en modo banco"
-    }
-
     private fun runCommand(raw: String): String {
         val t0n = norm(raw).let { z -> var r = z; repeat(3) { r = r.replace(Regex("^(oye |hey |ey |ok |okay |bueno |pues |entonces |ahora |jarvis |por favor |porfa |me podrias |podrias |puedes |podemos |quiero que |necesito que |me gustaria que |haz que |hazme el favor de |dime |ya )"), "") }; r.replace(Regex("( por favor| porfa| jarvis| gracias)$"), "").trim() }
         val t = if (Regex("temporizador|alarma|volumen|brillo|recuerda|recordame|avisame|minuto|segundo|hora").containsMatchIn(t0n)) wnum(t0n) else t0n
@@ -745,9 +737,7 @@ class MainActivity : Activity() {
         val ideaM = Regex("^\\s*(idea|anota|apunta|nota|guarda la idea)\\b\\s*[:,]?\\s*(.+)", RegexOption.IGNORE_CASE).find(raw)
         return when {
             ideaM != null -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
-            has("modo banco") -> openBank()
             has("reporte") -> { Report.share(this); "Abriendo el reporte" }
-            has("modo normal") -> BankGuard.normal(this)
             // ---- cadenas, recordatorios, repaso, perfiles ----
             Regex("^(recuerdame|recordame|avisame)\\b").containsMatchIn(t) -> remind(t, raw)
             Regex("^(repasa|repasame|repaso de|repaso|hazme preguntas de|hazme preguntas sobre|tomame la leccion de|quiz de|examen de)\\s+").containsMatchIn(t) -> quiz(t.replace(Regex("^(repasa|repasame|repaso de|repaso|hazme preguntas de|hazme preguntas sobre|tomame la leccion de|quiz de|examen de)\\s+(de\\s+|sobre\\s+)?"), "").trim())
@@ -770,13 +760,10 @@ class MainActivity : Activity() {
                 if (Actions.isNight(this) && has("buenos dias", "buenas")) Actions.dia(this)
                 daySummary()
             }
-            // ---- manos por app (WhatsApp, Truecaller, Notas, Brave): se guían por el nombre de los botones ----
-            Regex("^(que botones ves|que ves en pantalla|botones de esta pantalla)").containsMatchIn(t) -> acc { val l = it.buttonLabels(); if (l.isEmpty()) "No veo botones con nombre" else "Veo: " + l.joinToString(", ") }
-            Regex("^(envia|enviar|enviado|enviala|envialo|manda el mensaje|mandalo|mandala|dale a enviar)$").containsMatchIn(t) -> acc { if (it.clickAny("enviar", "send")) "Enviado" else "No veo el botón de enviar" }
-            Regex("^(escribe|teclea|dicta|escribe aqui)\\s+(?!a\\s|le\\s|al\\s)").containsMatchIn(t) && !has("que diga", "que dice") -> {
-                val tx = Regex("(?i)^\\s*(?:escribe|teclea|dicta)(?:\\s+aqu[ií])?\\s+(.+)$").find(raw)?.groupValues?.get(1)?.trim()?.replaceFirstChar { it.uppercase() } ?: ""
-                acc { if (tx.isNotEmpty() && it.typeText(tx)) "Escrito" else "No encuentro dónde escribir" }
-            }
+            // ---- atajos por app (WhatsApp, Truecaller, Notas, Brave), sin accesibilidad ----
+            Regex("^(que botones ves|que ves en pantalla|botones de esta pantalla)").containsMatchIn(t) -> sinManos
+            Regex("^(envia|enviar|enviado|enviala|envialo|manda el mensaje|mandalo|mandala|dale a enviar)$").containsMatchIn(t) -> sinManos
+            Regex("^(escribe|teclea|dicta|escribe aqui)\\s+(?!a\\s|le\\s|al\\s)").containsMatchIn(t) && !has("que diga", "que dice") -> sinManos
             Regex("^(abre\\s+)?(el\\s+)?chat\\s+(de|con)\\s+").containsMatchIn(t) || Regex("^abre (el )?whatsapp de ").containsMatchIn(t) -> {
                 val nm = t.replace(Regex("^(abre\\s+)?(el\\s+)?(chat\\s+(de|con)|whatsapp de)\\s+(mi\\s+)?"), "").trim()
                 withContact(nm) { c ->
@@ -784,18 +771,24 @@ class MainActivity : Activity() {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num")).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Chat con ${c.first}"
                 }
             }
-            has("en whatsapp") && has("busca", "buscar") -> {
-                val qy = t.replace(Regex("^(busca|buscar)\\s+(a\\s+)?"), "").replace(Regex("\\s+en whatsapp$"), "").trim()
-                acc { a -> launchPkg("com.whatsapp"); web.postDelayed({ a.clickAny("buscar", "search"); web.postDelayed({ a.typeText(qy) }, 900) }, 1800); "Buscando $qy en WhatsApp" }
-            }
+            has("en whatsapp") && has("busca", "buscar") -> { launchPkg("com.whatsapp"); "Abro WhatsApp. Para ir directo a alguien, dime: abre el chat de y su nombre" }
             has("truecaller") && Regex("\\d{6,}").containsMatchIn(t.replace(" ", "")) || Regex("^(quien es el|de quien es el) ").containsMatchIn(t) -> {
                 val dg = t.filter { it.isDigit() }
-                if (dg.length < 6) "Dime el número completo" else acc { a -> launchPkg("com.truecaller"); web.postDelayed({ a.clickAny("buscar", "search"); web.postDelayed({ a.typeText(dg) }, 900) }, 2000); "Buscando $dg en Truecaller" }
+                if (dg.length < 6) "Dime el número completo" else {
+                    (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("número", dg))
+                    launchPkg("com.truecaller"); "Copié el número: pégalo en el buscador de Truecaller"
+                }
             }
             Regex("^(nueva nota|crea una nota|crear nota|abre una nota nueva|nota nueva)").containsMatchIn(t) -> {
                 val body = Regex("(?i)^\\s*(?:nueva nota|nota nueva|crea una nota|crear nota|abre una nota nueva)\\s*(?:que diga|que dice|con|:|,)?\\s*(.*)$").find(raw)?.groupValues?.get(1)?.trim().orEmpty()
                 val pk = dockCandidates("notes").firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
-                if (pk == null) "No encuentro tu app de notas" else acc { a -> launchPkg(pk); web.postDelayed({ a.clickAny("nueva", "nuevo", "agregar", "anadir", "crear", "add", "new"); if (body.isNotEmpty()) web.postDelayed({ a.typeText(body.replaceFirstChar { c -> c.uppercase() }) }, 1500) }, 1800); if (body.isEmpty()) "Nota nueva" else "Nota nueva escrita" }
+                when {
+                    pk == null -> "No encuentro tu app de notas"
+                    body.isEmpty() -> { launchPkg(pk); "Abriendo tus notas" }
+                    else -> try {
+                        startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pk).putExtra(Intent.EXTRA_TEXT, body.replaceFirstChar { c -> c.uppercase() }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Te paso el texto a tus notas"
+                    } catch (e: Exception) { addIdea(body); launchPkg(pk); "Tu app de notas no recibe texto, lo guardé en tus ideas" }
+                }
             }
             has("youtube music", "you tube music") && has("pon", "reproduce", "busca") -> {
                 val qy = t.replace(Regex("^(pon|ponme|reproduce|busca)\\s+(la\\s+)?(musica|cancion)?\\s*(de\\s+)?"), "").replace(Regex("\\s+en (youtube|you tube) music$"), "").trim()
@@ -805,28 +798,14 @@ class MainActivity : Activity() {
                 val qy = t.replace(Regex("^(busca|buscar)(me)?\\s+"), "").replace(Regex("\\s+en brave$"), "").trim()
                 openUrl("https://www.google.com/search?q=" + Uri.encode(qy), "com.brave.browser"); "Buscando $qy en Brave"
             }
-            Regex("^(nueva pestana|abre una pestana|pestana nueva)").containsMatchIn(t) -> acc { a -> launchPkg("com.brave.browser"); web.postDelayed({ a.clickAny("nueva pestana", "new tab", "pestanas", "tabs") }, 1500); "Pestaña nueva" }
+            Regex("^(nueva pestana|abre una pestana|pestana nueva)").containsMatchIn(t) -> { openUrl("https://www.google.com", "com.brave.browser"); "Pestaña nueva" }
 
             has("termina el enfoque", "fin del enfoque", "desactiva el enfoque", "ya termine de estudiar", "termine de estudiar", "salir del modo estudio", "quita el modo estudio") -> setFocus(false)
-            has("bloquea", "bloquear", "apaga la pantalla") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN); "Bloqueado" }
-            has("captura de pantalla", "pantallazo", "haz una captura", "toma una captura") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT); "Captura tomada" }
-            has("ve atras", "vuelve atras", "da atras", "regresa") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); "Atrás" }
-            has("ve al inicio", "pantalla de inicio", "ir al inicio") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); "Inicio" }
-            has("apps recientes", "aplicaciones recientes", "recientes") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS); "Recientes" }
-            has("abre las notificaciones", "abre notificaciones", "baja las notificaciones", "panel de notificaciones") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); "Notificaciones" }
-            has("ajustes rapidos", "panel rapido") -> acc { it.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS); "Ajustes rápidos" }
-            has("desplaza abajo", "desplazate abajo", "scroll abajo", "baja la pagina") -> acc { it.swipe(true); "Desplazando" }
-            has("desplaza arriba", "desplazate arriba", "scroll arriba", "sube la pagina") -> acc { it.swipe(false); "Desplazando" }
-            Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\b").containsMatchIn(t) && has("arriba", "abajo", "izquierda", "derecha", "centro", "medio", "esquina") -> {
-                val yy = when { has("arriba") -> 0.14f; has("abajo") -> 0.9f; else -> 0.5f }
-                val xx = when { has("izquierda") -> 0.12f; has("derecha") -> 0.88f; else -> 0.5f }
-                acc { it.tap(xx, yy); "Toqué esa zona" }
-            }
-            Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\b").containsMatchIn(t) -> {
-                val b = t.replace(Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\s+(el\\s+|la\\s+|en\\s+)?(boton\\s+)?"), "").trim()
-                acc { if (it.clickText(b)) "Toqué «$b»" else "No veo «$b» en pantalla" }
-            }
-            has("activa el control total", "activar control total", "activa el control", "permiso de accesibilidad") -> { if (JarvisAccess.inst != null) "El control ya está activo" else needAccess() }
+            has("bloquea", "bloquear", "apaga la pantalla", "captura de pantalla", "pantallazo", "haz una captura", "toma una captura", "ve atras", "vuelve atras", "da atras", "regresa", "apps recientes", "aplicaciones recientes", "recientes", "desplaza abajo", "desplazate abajo", "scroll abajo", "baja la pagina", "desplaza arriba", "desplazate arriba", "scroll arriba", "sube la pagina", "activa el control", "activar control total", "permiso de accesibilidad") -> sinManos
+            has("ve al inicio", "pantalla de inicio", "ir al inicio") -> { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Inicio" }
+            has("abre las notificaciones", "abre notificaciones", "baja las notificaciones", "panel de notificaciones") -> panel("expandNotificationsPanel", "Notificaciones")
+            has("ajustes rapidos", "panel rapido") -> panel("expandSettingsPanel", "Ajustes rápidos")
+            Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\b").containsMatchIn(t) -> sinManos
             has("configurar cerebro", "configura el cerebro", "clave de gemini", "cambiar clave") -> { runOnUiThread { keyDialog() }; "Pega tu clave de Gemini" }
             has("pausa", "pausar", "deten la musica", "para la musica") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE); "Pausado" }
             has("reanuda", "continua la musica", "reproduce", "dale play", "play") && !has("pon ", "busca") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PLAY); "Reproduciendo" }
@@ -873,11 +852,7 @@ class MainActivity : Activity() {
                             val wa = !sms && (try { packageManager.getPackageInfo("com.whatsapp", 0); true } catch (e: Exception) { false })
                             if (wa) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num?text=" + Uri.encode(msg))).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             else startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", msg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            if (JarvisAccess.inst != null) {
-                                for (d in longArrayOf(2500, 4000, 5500)) web.postDelayed({ try { JarvisAccess.inst?.clickText(if (wa) "Enviar" else "Enviar") } catch (_: Exception) {} }, d)
-                                "Enviando a ${c.first}"
-                            } else "Mensaje listo para ${c.first}: toca enviar (activa el control total para que sea automático)"
-                            }
+                            "Mensaje listo para ${c.first}: toca enviar"
                         }
                     }
                 }
@@ -1076,7 +1051,7 @@ class MainActivity : Activity() {
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
                 voiceNote + "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
-                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; envía; escribe TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; qué botones ves; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
+                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; ve al inicio; abre las notificaciones; ajustes rápidos; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
         val limit = System.currentTimeMillis() + 20000 // nunca dejar a David esperando más de unos segundos
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
@@ -1367,12 +1342,6 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun accessOk(): Boolean = JarvisAccess.inst != null
-
-        @JavascriptInterface
-        fun openAccess() { runOnUiThread { needAccess() } }
-
-        @JavascriptInterface
         fun mediaToggle() {
             val c = activeMedia() ?: return
             if (c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) c.transportControls.pause()
@@ -1549,7 +1518,7 @@ class MainActivity : Activity() {
         fun launch(pkg: String): Boolean {
             val it = packageManager.getLaunchIntentForPackage(pkg) ?: return false
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            BankGuard.open(this@MainActivity, it, pkg); return true
+            startActivity(it); return true
         }
 
         @JavascriptInterface
