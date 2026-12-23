@@ -35,8 +35,7 @@ object BankGuard {
     private fun status(c: Context): String {
         if (!granted(c)) return "Modo banco: a Jarvis le falta el permiso"
         val l = list(c)
-        if (l.contains(SVC)) return "Modo banco: NO pude apagar la accesibilidad"
-        return "Modo banco: accesibilidad de Jarvis apagada" + if (l.isEmpty()) "" else " (quedan otras ${l.size} encendidas)"
+        return if (l.isEmpty()) "Modo banco: toda la accesibilidad apagada" else "Modo banco: NO pude apagar ${l.size} servicio(s) de accesibilidad"
     }
 
     /** Llamado cuando se detecta el banco en primer plano. Solo apaga (y luego restaura) si estaba encendida. */
@@ -45,12 +44,12 @@ object BankGuard {
         if (off || !granted(c)) return
         try {
             val all = list(c)
-            if (!all.contains(SVC)) return // la apagaste tú: no se toca
-            val rest = all.filter { it != SVC }
-            Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, rest.joinToString(":"))
-            if (rest.isEmpty()) Settings.Secure.putInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0)
+            if (all.isEmpty()) return // nada encendido: no se toca
+            // primero se anota lo que había, para devolverlo igual aunque Jarvis muera a medias
+            c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putString("bankSaved", all.joinToString(":")).putBoolean("bankOff", true).commit()
+            Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "")
+            Settings.Secure.putInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0)
             off = true
-            c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putBoolean("bankOff", true).apply()
             start(c)
         } catch (_: Exception) {}
     }
@@ -66,7 +65,8 @@ object BankGuard {
         if (!granted(c)) return
         try {
             val l = list(c)
-            if (!l.contains(SVC)) Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (l + SVC).joinToString(":"))
+            val saved = (c.getSharedPreferences("act", Context.MODE_PRIVATE).getString("bankSaved", SVC) ?: SVC).split(":").filter { it.isNotBlank() }
+            Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (l + saved).distinct().joinToString(":"))
             Settings.Secure.putInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
         } catch (_: Exception) {}
         off = false
