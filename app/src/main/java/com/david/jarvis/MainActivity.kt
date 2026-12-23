@@ -853,6 +853,7 @@ class MainActivity : Activity() {
                             if (wa) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$num?text=" + Uri.encode(msg))).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             else startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", msg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             "Mensaje listo para ${c.first}: toca enviar"
+                            }
                         }
                     }
                 }
