@@ -326,12 +326,12 @@ class MainActivity : Activity() {
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", user)))))
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 220))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-        for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash")) {
+        for (model in gModels()) {
             try {
                 val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
                 c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 20000; c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                c.outputStream.use { it.write(gemBody(body, model).toString().toByteArray()) }
                 if (c.responseCode == 200) {
                     val parts = JSONObject(c.inputStream.bufferedReader().readText()).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
                     val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
@@ -603,12 +603,12 @@ class MainActivity : Activity() {
             .put(JSONObject().put("text", "Transcribe literalmente lo que se dice en este audio (español de Ecuador). Responde SOLO con la transcripción, sin comillas ni comentarios. Si no hay voz clara, no respondas nada."))
             .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", b64))))))
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 120))
-        for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash")) {
+        for (model in gModels()) {
             try {
                 val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
                 c.requestMethod = "POST"; c.connectTimeout = 6000; c.readTimeout = 15000; c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                c.outputStream.use { it.write(gemBody(body, model).toString().toByteArray()) }
                 if (c.responseCode == 200) {
                     val j = JSONObject(c.inputStream.bufferedReader().readText())
                     val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
@@ -1070,7 +1070,67 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun brainPrompt(voiceNote: String): String = voiceNote + "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
+                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; ve al inicio; abre las notificaciones; ajustes rápidos; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; responde a NOMBRE que TEXTO; idea TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."
+
+    private fun gModels(): List<String> {
+        val all = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite")
+        val last = bp().getString("gm", "") ?: ""
+        return if (last in all) listOf(last) + (all - last) else all
+    }
+    private fun gemBody(body: JSONObject, model: String): JSONObject {
+        if (model.startsWith("gemini-2.5")) return body
+        // los modelos 3 no usan thinkingBudget y gastan parte del cupo pensando
+        return JSONObject(body.toString()).also { val g = it.getJSONObject("generationConfig"); g.remove("thinkingConfig"); g.put("maxOutputTokens", 1024) }
+    }
+
+    /** Gemini con un tope real de espera (subir el audio no tiene tiempo límite propio) y, si falla, el respaldo. */
     private fun askGemini(key: String, text: String, wav: ByteArray? = null): String {
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val ans = try {
+            pool.submit(java.util.concurrent.Callable { askGeminiOnce(key, text, wav) }).get(18, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (e: Exception) { if (wav == null) chat.removeLastOrNull(); "Gemini no responde (tardó demasiado)" }
+        finally { pool.shutdownNow() }
+        if (!ans.startsWith("Gemini no responde") && !ans.startsWith("Esa clave")) return ans
+        Report.add(this, "cerebro: " + ans.take(140))
+        val gq = bp().getString("qk", "") ?: ""
+        if (gq.isEmpty()) return ans
+        return try { askGroq(gq, text, wav) } catch (e: Exception) { Report.add(this, "respaldo: " + (e.message ?: e.javaClass.simpleName).take(90)); ans }
+    }
+
+    private fun groqPost(url: String, key: String, type: String, data: ByteArray): JSONObject {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.requestMethod = "POST"; c.connectTimeout = 5000; c.readTimeout = 12000; c.doOutput = true
+        c.setRequestProperty("Authorization", "Bearer $key"); c.setRequestProperty("Content-Type", type)
+        c.outputStream.use { it.write(data) }
+        if (c.responseCode != 200) throw IllegalStateException("Groq ${c.responseCode}")
+        return JSONObject(c.inputStream.bufferedReader().readText())
+    }
+
+    /** Respaldo: Whisper transcribe y un modelo de Groq contesta. Devuelve el mismo formato que Gemini. */
+    private fun askGroq(key: String, text: String, wav: ByteArray?): String {
+        var said = text
+        if (wav != null) {
+            val b = "jarvis" + System.currentTimeMillis()
+            val body = ByteArrayOutputStream()
+            fun put(x: String) = body.write(x.toByteArray())
+            listOf("model" to "whisper-large-v3-turbo", "language" to "es").forEach { (k, v) -> put("--$b\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n") }
+            put("--$b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voz.wav\"\r\nContent-Type: audio/wav\r\n\r\n"); body.write(wav); put("\r\n--$b--\r\n")
+            said = groqPost("https://api.groq.com/openai/v1/audio/transcriptions", key, "multipart/form-data; boundary=$b", body.toByteArray()).optString("text").trim()
+            if (said.isEmpty()) return "OIDO: \nRESP: "
+        }
+        val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", brainPrompt("")))
+        chat.toList().forEach { (role, tx) -> msgs.put(JSONObject().put("role", if (role == "model") "assistant" else "user").put("content", tx)) }
+        if (wav != null || chat.lastOrNull()?.second != said) msgs.put(JSONObject().put("role", "user").put("content", said))
+        val req = JSONObject().put("model", "openai/gpt-oss-20b").put("messages", msgs).put("reasoning_effort", "low").put("max_completion_tokens", 1024)
+        val out = groqPost("https://api.groq.com/openai/v1/chat/completions", key, "application/json", req.toString().toByteArray())
+            .getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content").replace(Regex("[*_#`]"), "").trim()
+        if (out.isEmpty()) throw IllegalStateException("respuesta vacía")
+        if (wav != null) return "OIDO: ${said.replace("\n", " ")}\nRESP: $out"
+        chat.add("user" to said); chat.add("model" to out); return out
+    }
+
+    private fun askGeminiOnce(key: String, text: String, wav: ByteArray? = null): String {
         if (wav == null) { chat.add("user" to text); while (chat.size > 8) chat.removeAt(0) }
         val contents = org.json.JSONArray()
         chat.forEach { (role, tx) -> contents.put(JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", tx)))) }
@@ -1081,26 +1141,24 @@ class MainActivity : Activity() {
         val body = JSONObject().put("contents", contents)
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
-                voiceNote + "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
-                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; ve al inicio; abre las notificaciones; ajustes rápidos; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; responde a NOMBRE que TEXTO; idea TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
+                brainPrompt(voiceNote)))))
         var last = "sin conexión"
-        val limit = System.currentTimeMillis() + 20000 // nunca dejar a David esperando más de unos segundos
-        for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
+        val limit = System.currentTimeMillis() + 16000 // nunca dejar a David esperando más de unos segundos
+        for (model in gModels()) {
             val left = (limit - System.currentTimeMillis()).toInt()
             if (left < 1500) break
             try {
                 val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
                 c.requestMethod = "POST"; c.connectTimeout = minOf(5000, left); c.readTimeout = minOf(10000, left); c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
-                val useBody = if (model.startsWith("gemini-2.5")) body else JSONObject(body.toString()).also { it.getJSONObject("generationConfig").remove("thinkingConfig") }
-                c.outputStream.use { it.write(useBody.toString().toByteArray()) }
+                c.outputStream.use { it.write(gemBody(body, model).toString().toByteArray()) }
                 val code = c.responseCode
                 if (code == 200) {
                     val j = JSONObject(c.inputStream.bufferedReader().readText())
                     val parts = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
                     val sb = StringBuilder(); for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
                     val ans = sb.toString().trim()
-                    if (ans.isNotEmpty()) { if (wav == null) chat.add("model" to ans); return ans }
+                    if (ans.isNotEmpty()) { bp().edit().putString("gm", model).apply(); if (wav == null) chat.add("model" to ans); return ans }
                     last = "respuesta vacía"; continue
                 }
                 val err = try { JSONObject(c.errorStream.bufferedReader().readText()).getJSONObject("error").optString("message").take(90) } catch (e: Exception) { "" }
@@ -1113,11 +1171,18 @@ class MainActivity : Activity() {
     }
 
     private fun keyDialog() {
-        val et = android.widget.EditText(this); et.hint = "Clave de Gemini (AIza…)"; et.setSingleLine(true)
+        val g = android.widget.EditText(this); g.hint = "Clave de Gemini (vacío = no cambiar)"; g.setSingleLine(true)
+        val q = android.widget.EditText(this); q.hint = "Clave de Groq, respaldo (opcional)"; q.setSingleLine(true)
+        val box = android.widget.LinearLayout(this); box.orientation = android.widget.LinearLayout.VERTICAL; box.addView(g); box.addView(q)
         android.app.AlertDialog.Builder(this).setTitle("Cerebro de Jarvis")
-            .setMessage("Pega aquí tu clave gratuita de Google AI Studio (aistudio.google.com/apikey).")
-            .setView(et)
-            .setPositiveButton("Guardar") { _, _ -> getSharedPreferences("brain", MODE_PRIVATE).edit().putString("gk", et.text.toString().trim()).apply(); Toast.makeText(this, "Clave guardada", Toast.LENGTH_SHORT).show() }
+            .setMessage("Gemini: aistudio.google.com/apikey\nRespaldo: console.groq.com/keys\nCon el respaldo, si Gemini falla, tu voz y la orden van a Groq.")
+            .setView(box)
+            .setPositiveButton("Guardar") { _, _ ->
+                val e = getSharedPreferences("brain", MODE_PRIVATE).edit()
+                g.text.toString().trim().let { if (it.isNotEmpty()) e.putString("gk", it) }
+                q.text.toString().trim().let { if (it.isNotEmpty()) e.putString("qk", it) }
+                e.apply(); Toast.makeText(this, "Guardado", Toast.LENGTH_SHORT).show()
+            }
             .setNegativeButton("Cancelar", null).show()
     }
 
@@ -1538,6 +1603,9 @@ class MainActivity : Activity() {
                 .forEach { arr.put(JSONObject().put("name", it.first).put("pkg", it.second)) }
             return arr.toString()
         }
+
+        @JavascriptInterface
+        fun brainConfig() { runOnUiThread { keyDialog() } }
 
         @JavascriptInterface
         fun report() { runOnUiThread { Report.share(this@MainActivity) } }
