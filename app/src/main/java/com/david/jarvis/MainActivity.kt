@@ -632,7 +632,7 @@ class MainActivity : Activity() {
             if (gemTok != tok) return@Thread
             val mm = Regex("(?s)OIDO:\\s*(.*?)\\s*\\n\\s*RESP:\\s*(.*)").find(raw)
             if (mm == null) {
-                if (raw.startsWith("Gemini no responde") || raw.startsWith("Esa clave")) { beep(android.media.ToneGenerator.TONE_SUP_ERROR); js("window.onHeardErr&&onHeardErr(${q(if (raw.startsWith("Esa clave")) "CLAVE DE GEMINI NO VÁLIDA" else "SIN RESPUESTA · REVISA TU INTERNET")})") }
+                if (raw.startsWith("Gemini no responde") || raw.startsWith("Esa clave")) { beep(android.media.ToneGenerator.TONE_SUP_ERROR); js("window.onHeardErr&&onHeardErr(${q(if (raw.startsWith("Esa clave")) "CLAVE DE GEMINI NO VÁLIDA" else "SIN RESPUESTA · " + raw.substringAfter("(").removeSuffix(")").take(60))})") }
                 else js("window.onHeardErr&&onHeardErr('No te escuché')")
                 return@Thread
             }
@@ -723,7 +723,7 @@ class MainActivity : Activity() {
     private fun openBank(): String {
         val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName }
         val pkg = apps.firstOrNull { it == "com.yellowpepper.pichincha" } ?: apps.firstOrNull { BankGuard.isBank(it) } ?: return "No encuentro la app del banco"
-        launchPkg(pkg); return "Modo banco"
+        launchPkg(pkg); return "Abriendo el banco en modo banco"
     }
 
     private fun runCommand(raw: String): String {
@@ -1073,10 +1073,13 @@ class MainActivity : Activity() {
                 voiceNote + "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
                 "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; bloquea; captura de pantalla; ve atrás; ve al inicio; apps recientes; abre las notificaciones; ajustes rápidos; desplaza abajo; desplaza arriba; toca TEXTO; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; envía; escribe TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; qué botones ves; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
+        val limit = System.currentTimeMillis() + 20000 // nunca dejar a David esperando más de unos segundos
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
+            val left = (limit - System.currentTimeMillis()).toInt()
+            if (left < 1500) break
             try {
                 val c = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as java.net.HttpURLConnection
-                c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 20000; c.doOutput = true
+                c.requestMethod = "POST"; c.connectTimeout = minOf(5000, left); c.readTimeout = minOf(10000, left); c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", key)
                 val useBody = if (model.startsWith("gemini-2.5")) body else JSONObject(body.toString()).also { it.getJSONObject("generationConfig").remove("thinkingConfig") }
                 c.outputStream.use { it.write(useBody.toString().toByteArray()) }

@@ -41,12 +41,12 @@ object BankGuard {
     /** Llamado cuando se detecta el banco en primer plano. Solo apaga (y luego restaura) si estaba encendida. */
     fun bankOpened(c: Context) {
         ctx = c.applicationContext
-        if (off || !granted(c)) return
+        if (!granted(c)) return
         try {
             val all = list(c)
             if (all.isEmpty()) return // nada encendido: no se toca
             // primero se anota lo que había, para devolverlo igual aunque Jarvis muera a medias
-            c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putString("bankSaved", all.joinToString(":")).putBoolean("bankOff", true).commit()
+            c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putString("bankSaved", ((if (off) (c.getSharedPreferences("act", Context.MODE_PRIVATE).getString("bankSaved", "") ?: "").split(":") else emptyList()) + all).filter { it.isNotBlank() }.distinct().joinToString(":")).putBoolean("bankOff", true).commit()
             Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "")
             Settings.Secure.putInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0)
             off = true
@@ -97,7 +97,7 @@ object BankGuard {
         if (off) {
             val f = foreground(c)
             // si no hay evento nuevo en 15 s, se asume que sigue la última app; solo se restaura al ver otra app
-            if (f != null && !isBank(f) && android.os.SystemClock.elapsedRealtime() > holdUntil) restore(c)
+            if (f != null && !isBank(f) && f != "android" && !f.contains("systemui") && !f.contains("permissioncontroller") && android.os.SystemClock.elapsedRealtime() > holdUntil) restore(c)
         } else {
             val f = foreground(c)
             if (isBank(f)) bankOpened(c)

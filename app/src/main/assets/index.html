@@ -285,17 +285,17 @@ function renderDock(){dock.innerHTML='';const D=loadDock();D.forEach((it,i)=>{co
 for(const k of ['phone','tiktok','camera','notes']){const d=document.createElement('div');d.className='ic';d.innerHTML='<div class="hx">'+hexframe(icons[k])+'</div>'+names[k];d.onclick=()=>{if(!call('launchDock',k)){call('toast','No encontré esa app: ábrela desde el cajón');openDrawer()}};dock.appendChild(d)}
 const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=document.createElement('i');e.style.animation='none';const u=document.createElement('u');u.style.opacity=.35;e.appendChild(u);wave.appendChild(e)}
 (function(){const v=document.getElementById('voice'),W=document.getElementById('wave'),us=[...W.querySelectorAll('u')],hist=new Array(us.length).fill(0);let on=false,hideT=null;
- const tx=document.createElement('div');tx.id='vtxt';tx.style.cssText='position:absolute;left:300px;right:40px;top:0;bottom:0;display:none;align-items:center;font-size:30px;letter-spacing:.06em;color:#FFD27A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(3,10,14,.88)';v.appendChild(tx);
+ let thinkT=null;const tx=document.createElement('div');tx.id='vtxt';tx.style.cssText='position:absolute;left:300px;right:40px;top:0;bottom:0;display:none;align-items:center;font-size:30px;letter-spacing:.06em;color:#FFD27A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(3,10,14,.88)';v.appendChild(tx);
  function reset(){on=false;window.__vOn=false;window.renderMedia&&renderMedia();us.forEach(u=>{u.style.height='6px';u.style.opacity='.35';u.style.background='#5CC8E0'});hist.fill(0)}
- function show(t,c){clearTimeout(hideT);tx.style.display='flex';tx.style.color=c||'#FFD27A';tx.textContent=t}
+ function show(t,c){clearInterval(thinkT);clearTimeout(hideT);tx.style.display='flex';tx.style.color=c||'#FFD27A';tx.textContent=t}
  function hide(ms){clearTimeout(hideT);hideT=setTimeout(()=>{tx.style.display='none'},ms)}
  window.onListen=()=>{on=true;window.__vOn=true;document.getElementById('mchip').style.display='none';show('ESCUCHANDO…','#8FD3E3')};
  window.onMic=r=>{if(!on)return;const l=Math.max(0,Math.min(1,(r+2)/12));hist.shift();hist.push(l);us.forEach((u,i)=>{u.style.height=(6+hist[i]*54)+'px';u.style.opacity=.45+hist[i]*.55})};
  const an=document.createElement('div');an.id='ans';an.style.cssText='position:absolute;left:60px;right:60px;top:1180px;max-height:640px;overflow:auto;padding:34px 40px;display:none;font-size:36px;line-height:1.35;letter-spacing:.03em;color:#E6F7FB;background:rgba(3,10,14,.95);border:2px solid #2C8CA5;box-shadow:0 0 40px rgba(58,169,196,.25);clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,28px 100%,0 calc(100% - 28px))';document.getElementById('stage')?document.getElementById('stage').appendChild(an):document.body.appendChild(an);let anT=null;an.onclick=()=>{an.style.display='none'};
- window.onThink=t=>{reset();show(t?'«'+t+'» · PENSANDO…':'ENTENDIDO · PROCESANDO…','#8FD3E3')};
- window.onHeard=(t,fin,rep)=>{show(fin?rep:t,fin?'#FFD27A':'#CFEFF5');if(fin){reset();hide(4500);if(rep&&rep.length>34){an.textContent=rep;an.style.display='block';clearTimeout(anT);anT=setTimeout(()=>{an.style.display='none'},Math.min(40000,8000+rep.length*90))}setTimeout(()=>{renderInfo()},800)}};
+ window.onThink=t=>{reset();const b=t?'«'+t+'» · PENSANDO':'PROCESANDO';show(b+'…','#8FD3E3');let s=0;thinkT=setInterval(()=>{tx.textContent=b+'… '+(++s)+' s'},1000)};
+ window.onHeard=(t,fin,rep)=>{show(fin?rep:t,fin?'#FFD27A':'#CFEFF5');if(fin){reset();hide(6000);if(rep){an.style.whiteSpace='pre-line';an.textContent='TÚ: '+t+'\nJARVIS: '+rep;an.style.display='block';clearTimeout(anT);anT=setTimeout(()=>{an.style.display='none'},Math.min(40000,8000+rep.length*90))}setTimeout(()=>{renderInfo()},800)}};
  window.onListenEnd=()=>{reset();hide(0)};
- window.onHeardErr=m=>{reset();show(m,'#FFC04D');hide(2500)};
+ window.onHeardErr=m=>{reset();show(m,'#FFC04D');hide(7000)};
  v.addEventListener('click',()=>{if(on){call('stopListen');reset();tx.style.display='none';return}call('listen')});
  v.addEventListener('contextmenu',e=>e.preventDefault())})();
 (function(){const n=document.querySelector('#voice .n');let tm=null;
