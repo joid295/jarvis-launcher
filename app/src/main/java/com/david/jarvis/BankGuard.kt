@@ -34,6 +34,7 @@ object BankGuard {
                 bankOpened(c)
                 status(c) + " · antes había $before encendida(s)"
             } catch (e: Exception) { "Modo banco falló: " + (e.message ?: e.javaClass.simpleName).take(120) }
+            Report.add(c, msg)
             // se guarda para mostrarlo al volver a Jarvis, por si el aviso flotante no se ve
             c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putString("bankMsg", msg).commit()
             try { android.widget.Toast.makeText(c.applicationContext, msg, android.widget.Toast.LENGTH_LONG).show() } catch (_: Exception) {}
@@ -80,6 +81,7 @@ object BankGuard {
             Settings.Secure.putInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
         } catch (_: Exception) {}
         off = false
+        Report.add(c, "modo banco terminado: accesibilidad devuelta")
         c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putBoolean("bankOff", false).apply()
     }
 

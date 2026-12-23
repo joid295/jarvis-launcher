@@ -747,6 +747,7 @@ class MainActivity : Activity() {
         return when {
             ideaM != null -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
             has("modo banco") -> openBank()
+            has("reporte") -> { Report.share(this); "Abriendo el reporte" }
             has("modo normal") -> BankGuard.normal(this)
             // ---- cadenas, recordatorios, repaso, perfiles ----
             Regex("^(recuerdame|recordame|avisame)\\b").containsMatchIn(t) -> remind(t, raw)
@@ -1115,7 +1116,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null).show()
     }
 
-    private fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
+    private fun js(code: String) { if (code.startsWith("window.onHeardErr")) Report.add(this, "voz: " + code.substringAfter("onHeardErr(").removeSuffix(")")); runOnUiThread { web.evaluateJavascript(code, null) } }
 
     private val iconCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -1429,6 +1430,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun logJs(msg: String) {
+            Report.add(this@MainActivity, "pantalla: " + msg.take(160))
             try { java.io.File(filesDir, "crash.txt").writeText(java.util.Date().toString() + " JS\n" + msg.take(2000)) } catch (e: Exception) {}
         }
 
@@ -1537,6 +1539,9 @@ class MainActivity : Activity() {
                 .forEach { arr.put(JSONObject().put("name", it.first).put("pkg", it.second)) }
             return arr.toString()
         }
+
+        @JavascriptInterface
+        fun report() { runOnUiThread { Report.share(this@MainActivity) } }
 
         @JavascriptInterface
         fun icon(pkg: String): String = iconFor(pkg)
