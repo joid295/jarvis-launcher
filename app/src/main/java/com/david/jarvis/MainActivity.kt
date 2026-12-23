@@ -124,6 +124,11 @@ class MainActivity : Activity() {
         super.onResume()
         BankGuard.start(this)
         hideStatusBar()
+        web.postDelayed({
+            val p = getSharedPreferences("act", MODE_PRIVATE)
+            val msg = p.getString("bankMsg", "") ?: ""
+            if (visible && msg.isNotEmpty()) { p.edit().remove("bankMsg").apply(); js("window.onHeard&&onHeard('abrir el banco',true,${q(msg)})") }
+        }, 2500)
         visible = true; resumedNow = true
         try { web.onResume(); web.resumeTimers() } catch (_: Exception) {}
         web.postDelayed({

@@ -25,10 +25,20 @@ object BankGuard {
     /** Abre una app. Si es el banco, primero apaga la accesibilidad, avisa cómo quedó y recién abre. */
     fun open(c: Context, i: android.content.Intent, pkg: String) {
         if (!isBank(pkg)) { c.startActivity(i); return }
-        holdUntil = android.os.SystemClock.elapsedRealtime() + 8000 // no restaurar mientras el banco carga
-        bankOpened(c)
-        android.widget.Toast.makeText(c.applicationContext, status(c), android.widget.Toast.LENGTH_LONG).show()
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { c.startActivity(i) } catch (_: Exception) {} }, 1500)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        // los toques de la pantalla llegan por un hilo interno: todo esto se hace en el principal
+        main.post {
+            val msg = try {
+                val before = list(c).size
+                holdUntil = android.os.SystemClock.elapsedRealtime() + 8000 // no restaurar mientras el banco carga
+                bankOpened(c)
+                status(c) + " · antes había $before encendida(s)"
+            } catch (e: Exception) { "Modo banco falló: " + (e.message ?: e.javaClass.simpleName).take(120) }
+            // se guarda para mostrarlo al volver a Jarvis, por si el aviso flotante no se ve
+            c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putString("bankMsg", msg).commit()
+            try { android.widget.Toast.makeText(c.applicationContext, msg, android.widget.Toast.LENGTH_LONG).show() } catch (_: Exception) {}
+            main.postDelayed({ try { c.startActivity(i) } catch (_: Exception) {} }, 1500)
+        }
     }
 
     /** Lo que de verdad dice Android en este momento. */
