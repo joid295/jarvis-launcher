@@ -15,11 +15,20 @@ object BankGuard {
     private var h: Handler? = null
     @Volatile private var off = false
     private var ctx: Context? = null
+    @Volatile private var holdUntil = 0L
 
     fun isBank(pkg: String?) = pkg != null && PKGS.any { pkg.lowercase().contains(it) }
     fun granted(c: Context) = c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED
 
     private fun list(c: Context) = (Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").split(":").filter { it.isNotBlank() }
+
+    /** Abre una app. Si es el banco, primero apaga la accesibilidad y espera a que Android la suelte. */
+    fun open(c: Context, i: android.content.Intent, pkg: String) {
+        if (!isBank(pkg) || !granted(c)) { c.startActivity(i); return }
+        holdUntil = android.os.SystemClock.elapsedRealtime() + 8000 // no restaurar mientras el banco carga
+        bankOpened(c)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { c.startActivity(i) } catch (_: Exception) {} }, 1200)
+    }
 
     /** Llamado cuando se detecta el banco en primer plano. */
     fun bankOpened(c: Context) {
@@ -69,7 +78,7 @@ object BankGuard {
         if (off) {
             val f = foreground(c)
             // si no hay evento nuevo en 15 s, se asume que sigue la última app; solo se restaura al ver otra app
-            if (f != null && !isBank(f)) restore(c)
+            if (f != null && !isBank(f) && android.os.SystemClock.elapsedRealtime() > holdUntil) restore(c)
         } else {
             val f = foreground(c)
             if (isBank(f)) bankOpened(c)

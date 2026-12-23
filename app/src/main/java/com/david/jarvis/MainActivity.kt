@@ -467,7 +467,7 @@ class MainActivity : Activity() {
         return c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
     private fun beep(kind: Int) { try { android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 55).startTone(kind, 90) } catch (_: Exception) {} }
-    private fun launchPkg(pkg: String) { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    private fun launchPkg(pkg: String) { packageManager.getLaunchIntentForPackage(pkg)?.let { BankGuard.open(this, it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), pkg) } }
     private fun openUrl(url: String, pkg: String) {
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (try { packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }) i.setPackage(pkg)
@@ -926,14 +926,14 @@ class MainActivity : Activity() {
                 val list = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .map { Pair(norm(it.loadLabel(packageManager).toString()), it.activityInfo.packageName) }
                 val hit = list.firstOrNull { it.first == name } ?: list.filter { it.first.contains(name) || name.contains(it.first) }.minByOrNull { it.first.length }
-                if (name.isEmpty() || hit == null) "No encontré «$name»" else { packageManager.getLaunchIntentForPackage(hit.second)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; "Abriendo " + name }
+                if (name.isEmpty() || hit == null) "No encontré «$name»" else { launchPkg(hit.second); "Abriendo " + name }
             }
             else -> {
                 val list = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .map { Pair(norm(it.loadLabel(packageManager).toString()), it.activityInfo.packageName) }
                 val hit = list.filter { it.first.length >= 4 && (" $t ").contains(" ${it.first} ") }.maxByOrNull { it.first.length }
                     ?: list.filter { it.first.length >= 5 && t.split(" ").any { w -> w.length >= 4 && (it.first.startsWith(w) || w.startsWith(it.first)) } }.minByOrNull { it.first.length }
-                if (hit != null) { packageManager.getLaunchIntentForPackage(hit.second)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; "Abriendo " + hit.first }
+                if (hit != null) { launchPkg(hit.second); "Abriendo " + hit.first }
                 else "__ASK__"
             }
         }
@@ -1529,7 +1529,7 @@ class MainActivity : Activity() {
         fun launch(pkg: String): Boolean {
             val it = packageManager.getLaunchIntentForPackage(pkg) ?: return false
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(it); return true
+            BankGuard.open(this@MainActivity, it, pkg); return true
         }
 
         @JavascriptInterface
