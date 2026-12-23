@@ -3,7 +3,10 @@ package com.david.jarvis
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
-/** Solo CUENTA avisos pendientes. Nunca lee ni guarda título ni texto. */
+/**
+ * Cuenta avisos pendientes. Para «responde a…» mira además el NOMBRE del chat en los avisos de WhatsApp,
+ * solo en ese momento. No lee el texto de los mensajes ni guarda nada.
+ */
 class NotifService : NotificationListenerService() {
     companion object {
         @Volatile var inst: NotifService? = null
@@ -15,6 +18,38 @@ class NotifService : NotificationListenerService() {
                 }.groupingBy { it.packageName }.eachCount()
             } catch (e: Exception) { emptyMap() }
         }
+        private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+        private fun replyAction(n: android.app.Notification) = n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+
+        /** Chats de WhatsApp con aviso pendiente cuyo nombre coincide: (clave del aviso, nombre). null = sin acceso a avisos. */
+        fun chats(name: String): List<Pair<String, String>>? {
+            val s = inst ?: return null
+            val q = norm(name).split(" ").filter { it.length >= 2 && it !in setOf("mi", "la", "el", "al", "de", "del") }
+            if (q.isEmpty()) return emptyList()
+            return try {
+                val all = s.activeNotifications.filter { it.packageName.startsWith("com.whatsapp") && replyAction(it.notification) != null }
+                    .map { Pair(it.key, it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()) }
+                val exact = all.filter { norm(it.second) == q.joinToString(" ") }
+                (if (exact.isNotEmpty()) exact else all.filter { c -> val t = norm(c.second).split(" "); q.all { w -> t.any { it.startsWith(w) } } })
+                    .distinctBy { it.second }
+            } catch (e: Exception) { emptyList() }
+        }
+
+        /** Envía [text] con el botón «Responder» del aviso. */
+        fun reply(key: String, text: String): Boolean {
+            val s = inst ?: return false
+            return try {
+                val a = s.activeNotifications.firstOrNull { it.key == key }?.let { replyAction(it.notification) } ?: return false
+                val inputs = a.remoteInputs ?: return false
+                val i = android.content.Intent()
+                val b = android.os.Bundle()
+                inputs.forEach { b.putCharSequence(it.resultKey, text) }
+                android.app.RemoteInput.addResultsToIntent(inputs, i, b)
+                a.actionIntent.send(s, 0, i)
+                true
+            } catch (e: Exception) { false }
+        }
+
         fun count(): Int {
             val s = inst ?: return -1
             return try {

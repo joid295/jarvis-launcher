@@ -478,6 +478,19 @@ class MainActivity : Activity() {
         Class.forName("android.app.StatusBarManager").getMethod(metodo).invoke(sb); ok
     } catch (e: Exception) { Report.add(this, "panel $metodo: " + e.javaClass.simpleName); "Este teléfono no me deja abrirlo" }
 
+    /** «responde a X que…»: contesta desde el aviso de WhatsApp, preguntando antes. */
+    private fun replyChat(name: String, msg: String): String {
+        val hits = NotifService.chats(name) ?: return "No tengo acceso a los avisos"
+        if (hits.isEmpty()) return "No veo un aviso de WhatsApp de $name. Para escribirle igual, di: manda un mensaje a $name que diga…"
+        if (hits.size > 1) return "Hay varios: " + hits.joinToString(", ") { it.second } + ". Repite la orden con el nombre completo"
+        val (key, who) = hits[0]
+        return ask("¿Le respondo a $who «$msg»?") { a ->
+            if (!(yes(a) && !nope(a))) "Va, no lo envío"
+            else if (NotifService.reply(key, msg)) "Respuesta enviada a $who"
+            else { Report.add(this, "responder aviso: falló"); "No pude responder, ese aviso ya no está" }
+        }
+    }
+
     private fun addIdea(t: String) {
         val a = try { JSONArray(bp().getString("ideas", "[]")) } catch (e: Exception) { JSONArray() }
         val n = JSONArray(); n.put(JSONObject().put("t", t.trim()).put("at", System.currentTimeMillis()))
@@ -735,8 +748,10 @@ class MainActivity : Activity() {
             return if (f(this)) ok else "No se pudo"
         }
         val ideaM = Regex("^\\s*(idea|anota|apunta|nota|guarda la idea)\\b\\s*[:,]?\\s*(.+)", RegexOption.IGNORE_CASE).find(raw)
+        val replyM = Regex("(?i)^\\W*(?:(?:oye|jarvis|por favor|porfa)\\W+)*(?:resp[oó]nde(?:le)?|cont[eé]sta(?:le)?)\\s+(?:a\\s+|al\\s+)?(.+?)\\s*(?:,|:|\\bque\\s+diga\\b|\\bdiciendo\\b|\\bque\\b)\\s*(.+)$").find(raw)
         return when {
             ideaM != null -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
+            replyM != null -> replyChat(replyM.groupValues[1].trim(), replyM.groupValues[2].trim().replaceFirstChar { it.uppercase() })
             has("reporte") -> { Report.share(this); "Abriendo el reporte" }
             // ---- cadenas, recordatorios, repaso, perfiles ----
             Regex("^(recuerdame|recordame|avisame)\\b").containsMatchIn(t) -> remind(t, raw)
@@ -1052,7 +1067,7 @@ class MainActivity : Activity() {
             .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingBudget", 0)).put("maxOutputTokens", 200))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
                 voiceNote + "Eres JARVIS, el mayordomo digital de David, que vive en su teléfono. Español latinoamericano sereno y con ingenio seco, como el Jarvis de las películas. Lo llamas solo «David», nunca «señor». Respuestas MUY breves: una frase corta, máximo 20 palabras, porque se leen en voz alta; solo si David pide explicar o profundizar, hasta unas 80 palabras. Nada de markdown, listas, asteriscos ni emojis. Si pregunta por salud o estudio (Odontología), sé técnicamente preciso. No inventes datos; si no sabes, dilo. " +
-                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; ve al inicio; abre las notificaciones; ajustes rápidos; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; idea TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
+                "IMPORTANTE: si David pide una acción que Jarvis puede ejecutar en el teléfono, responde ÚNICAMENTE con una línea que empiece por CMD: seguida de la orden en forma canónica, elegida de esta lista (rellena los datos que dijo): modo noche; modo día; enciende la linterna; apaga la linterna; volumen al N; sube el volumen; baja el volumen; silencio; brillo al N; brillo automático; activa no molestar; desactiva no molestar; alarma a las HH:MM (24 horas); temporizador N minutos; wifi; bluetooth; ajustes; batería; qué hora es; abre NOMBRE_DE_APP; pausa; reanuda; siguiente; anterior; pon música de X; busca X; cómo llego a LUGAR; qué tengo hoy; cuántas notificaciones; modo estudio; termina el enfoque; modo vibrar; modo normal; ve al inicio; abre las notificaciones; ajustes rápidos; llama a NOMBRE; manda un mensaje a NOMBRE que diga TEXTO; responde a NOMBRE que TEXTO; idea TEXTO; abre el chat de NOMBRE; busca TEXTO en whatsapp; busca el número N en truecaller; nueva nota TEXTO; busca TEXTO en brave; pon TEXTO en youtube music; nueva pestaña; voy a estudiar; voy al gym; me voy a dormir; salgo; buenos días; repasa TEMA; recuérdame TEXTO a las HH:MM; este es la universidad|mi casa|el gimnasio. Ejemplo: «ponle el brillo bien bajito» → CMD: brillo al 10. Si no es una acción de esa lista, conversa normalmente."))))
         var last = "sin conexión"
         val limit = System.currentTimeMillis() + 20000 // nunca dejar a David esperando más de unos segundos
         for (model in listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash")) {
