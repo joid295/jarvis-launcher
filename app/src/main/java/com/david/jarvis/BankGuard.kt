@@ -22,25 +22,44 @@ object BankGuard {
 
     private fun list(c: Context) = (Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").split(":").filter { it.isNotBlank() }
 
-    /** Abre una app. Si es el banco, primero apaga la accesibilidad y espera a que Android la suelte. */
+    /** Abre una app. Si es el banco, primero apaga la accesibilidad, avisa cómo quedó y recién abre. */
     fun open(c: Context, i: android.content.Intent, pkg: String) {
-        if (!isBank(pkg) || !granted(c)) { c.startActivity(i); return }
+        if (!isBank(pkg)) { c.startActivity(i); return }
         holdUntil = android.os.SystemClock.elapsedRealtime() + 8000 // no restaurar mientras el banco carga
         bankOpened(c)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { c.startActivity(i) } catch (_: Exception) {} }, 1200)
+        android.widget.Toast.makeText(c.applicationContext, status(c), android.widget.Toast.LENGTH_LONG).show()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { c.startActivity(i) } catch (_: Exception) {} }, 1500)
     }
 
-    /** Llamado cuando se detecta el banco en primer plano. */
+    /** Lo que de verdad dice Android en este momento. */
+    private fun status(c: Context): String {
+        if (!granted(c)) return "Modo banco: a Jarvis le falta el permiso"
+        val l = list(c)
+        if (l.contains(SVC)) return "Modo banco: NO pude apagar la accesibilidad"
+        return "Modo banco: accesibilidad de Jarvis apagada" + if (l.isEmpty()) "" else " (quedan otras ${l.size} encendidas)"
+    }
+
+    /** Llamado cuando se detecta el banco en primer plano. Solo apaga (y luego restaura) si estaba encendida. */
     fun bankOpened(c: Context) {
         ctx = c.applicationContext
         if (off || !granted(c)) return
         try {
-            val l = list(c).filter { it != SVC }
-            Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, l.joinToString(":"))
+            val all = list(c)
+            if (!all.contains(SVC)) return // la apagaste tú: no se toca
+            val rest = all.filter { it != SVC }
+            Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, rest.joinToString(":"))
+            if (rest.isEmpty()) Settings.Secure.putInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0)
             off = true
             c.getSharedPreferences("act", Context.MODE_PRIVATE).edit().putBoolean("bankOff", true).apply()
             start(c)
         } catch (_: Exception) {}
+    }
+
+    /** «modo normal»: vuelve a encender lo que Jarvis apagó. */
+    fun normal(c: Context): String {
+        holdUntil = 0L
+        if (!off) return "No estaba en modo banco"
+        restore(c); return "Modo normal"
     }
 
     private fun restore(c: Context) {

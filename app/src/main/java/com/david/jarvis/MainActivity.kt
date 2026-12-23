@@ -164,7 +164,7 @@ class MainActivity : Activity() {
         l.add(PI("overlay", "Mostrar sobre otras apps", "Reabrirse tras actualizar", Settings.canDrawOverlays(this)))
         l.add(PI("usage", "Acceso de uso", "Rachas de hábitos", Bridge().usageOk()))
         l.add(PI("notifl", "Acceso a avisos", "Contadores en los íconos (sin leer mensajes)", (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)))
-        l.add(PI("access", "Control total (Accesibilidad)", "Tocar, escribir y enviar por voz", JarvisAccess.inst != null))
+        l.add(PI("access", "Control total (Accesibilidad)", "Tocar, escribir y enviar por voz", JarvisAccess.inst != null || getSharedPreferences("act", MODE_PRIVATE).getBoolean("bankOff", false)))
         return l
     }
 
@@ -720,6 +720,12 @@ class MainActivity : Activity() {
     private fun stopListen() { gemTok++; try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
 
     /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
+    private fun openBank(): String {
+        val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName }
+        val pkg = apps.firstOrNull { it == "com.yellowpepper.pichincha" } ?: apps.firstOrNull { BankGuard.isBank(it) } ?: return "No encuentro la app del banco"
+        launchPkg(pkg); return "Modo banco"
+    }
+
     private fun runCommand(raw: String): String {
         val t0n = norm(raw).let { z -> var r = z; repeat(3) { r = r.replace(Regex("^(oye |hey |ey |ok |okay |bueno |pues |entonces |ahora |jarvis |por favor |porfa |me podrias |podrias |puedes |podemos |quiero que |necesito que |me gustaria que |haz que |hazme el favor de |dime |ya )"), "") }; r.replace(Regex("( por favor| porfa| jarvis| gracias)$"), "").trim() }
         val t = if (Regex("temporizador|alarma|volumen|brillo|recuerda|recordame|avisame|minuto|segundo|hora").containsMatchIn(t0n)) wnum(t0n) else t0n
@@ -735,6 +741,8 @@ class MainActivity : Activity() {
         val ideaM = Regex("^\\s*(idea|anota|apunta|nota|guarda la idea)\\b\\s*[:,]?\\s*(.+)", RegexOption.IGNORE_CASE).find(raw)
         return when {
             ideaM != null -> { addIdea(ideaM.groupValues[2]); "Idea guardada" }
+            has("modo banco") -> openBank()
+            has("modo normal") -> BankGuard.normal(this)
             // ---- cadenas, recordatorios, repaso, perfiles ----
             Regex("^(recuerdame|recordame|avisame)\\b").containsMatchIn(t) -> remind(t, raw)
             Regex("^(repasa|repasame|repaso de|repaso|hazme preguntas de|hazme preguntas sobre|tomame la leccion de|quiz de|examen de)\\s+").containsMatchIn(t) -> quiz(t.replace(Regex("^(repasa|repasame|repaso de|repaso|hazme preguntas de|hazme preguntas sobre|tomame la leccion de|quiz de|examen de)\\s+(de\\s+|sobre\\s+)?"), "").trim())
