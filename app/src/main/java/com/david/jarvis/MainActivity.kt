@@ -169,7 +169,6 @@ class MainActivity : Activity() {
         l.add(PI("overlay", "Mostrar sobre otras apps", "Reabrirse tras actualizar", Settings.canDrawOverlays(this)))
         l.add(PI("usage", "Acceso de uso", "Rachas de hábitos", Bridge().usageOk()))
         l.add(PI("notifl", "Acceso a avisos", "Contadores en los íconos (sin leer mensajes)", (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)))
-        l.add(PI("access", "Control total (Accesibilidad)", "Tocar, escribir y enviar por voz", JarvisAccess.inst != null || getSharedPreferences("act", MODE_PRIVATE).getBoolean("bankOff", false)))
         return l
     }
 
@@ -478,7 +477,7 @@ class MainActivity : Activity() {
         if (try { packageManager.getPackageInfo(pkg, 0); true } catch (e: Exception) { false }) i.setPackage(pkg)
         startActivity(i)
     }
-    private fun needAccess(): String { try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}; return "Activa «Jarvis» en Accesibilidad para esto" }
+    private fun needAccess(): String = "Esta versión de prueba no tiene accesibilidad, así que eso no puedo hacerlo"
     private fun acc(f: (JarvisAccess) -> String): String = JarvisAccess.inst?.let(f) ?: needAccess()
 
     private fun addIdea(t: String) {

@@ -59,10 +59,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <service android:name=".JarvisAccess" android:exported="true" android:label="Jarvis" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/access_config" />
-        </service>
+        <!-- PRUEBA BANCO: servicio de accesibilidad retirado. Para devolverlo, revertir este commit. -->
         <service android:name=".NotifService" android:exported="true"
             android:label="Jarvis"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
