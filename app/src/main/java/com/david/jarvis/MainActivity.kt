@@ -1379,6 +1379,15 @@ class MainActivity : Activity() {
             val perm = en.contains(packageName)
             o.put("perm", perm)
             o.put("count", if (perm) NotifService.count() else -1)
+            if (perm) {
+                // solo cuántos avisos hay por app, nunca su contenido
+                val arr = JSONArray()
+                NotifService.byPkg().entries.sortedByDescending { it.value }.take(4).forEach { (pkg, n) ->
+                    val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
+                    arr.put(JSONObject().put("app", label).put("n", n))
+                }
+                o.put("byApp", arr)
+            }
             return o.toString()
         }
 
@@ -1695,9 +1704,17 @@ class MainActivity : Activity() {
             o.put("perm", true)
             try {
                 val now = System.currentTimeMillis()
+                // un evento de "todo el día" se guarda con fecha en UTC, no como un instante real;
+                // hay que convertirlo primero a la fecha local de verdad, o parece de ayer o de mañana según la zona horaria
+                val startOfToday = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val endOfToday = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
+                }.timeInMillis
                 val endRange = now + 14L * 24 * 3600 * 1000
                 val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
-                    android.content.ContentUris.appendId(it, now)
+                    android.content.ContentUris.appendId(it, startOfToday)
                     android.content.ContentUris.appendId(it, endRange)
                 }.build()
                 val cur = contentResolver.query(
@@ -1705,18 +1722,25 @@ class MainActivity : Activity() {
                     arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY),
                     null, null, CalendarContract.Instances.BEGIN + " ASC"
                 )
-                val endOfToday = Calendar.getInstance().apply {
-                    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59)
-                }.timeInMillis
                 var today = 0
                 var first: JSONObject? = null
                 cur?.use {
                     while (it.moveToNext()) {
-                        val begin = it.getLong(1); val end = it.getLong(2)
-                        if (end < now) continue
+                        val allDay = it.getInt(3) == 1
+                        var begin = it.getLong(1); val end = it.getLong(2)
+                        if (allDay) {
+                            val u = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = begin }
+                            begin = Calendar.getInstance().apply {
+                                set(u.get(Calendar.YEAR), u.get(Calendar.MONTH), u.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            if (begin < startOfToday) continue // ya pasó
+                        } else {
+                            if (end < now) continue
+                        }
                         if (begin <= endOfToday) today++
                         if (first == null) {
-                            first = JSONObject().put("title", it.getString(0) ?: "").put("begin", begin).put("allDay", it.getInt(3) == 1)
+                            first = JSONObject().put("title", it.getString(0) ?: "").put("begin", begin).put("allDay", allDay)
                         }
                     }
                 }
