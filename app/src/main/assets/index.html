@@ -82,6 +82,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 #page2,#player{position:absolute;left:0;top:0;width:1080px;bottom:0;z-index:40}
 #page2{background:linear-gradient(180deg,#02080c,#030d13);transform:translateX(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);overflow:hidden;visibility:hidden}
 #page2.open{transform:none;visibility:visible}
+#page2:not(.open) *{animation:none!important}
 .p2h{position:absolute;left:60px;right:60px;top:150px;display:flex;justify-content:space-between;align-items:baseline;color:#8FD3E3;font-size:34px;letter-spacing:.3em;font-weight:700}.p2h small{font-size:20px;letter-spacing:.2em;color:#5FB2C6;font-weight:400}
 .card{position:absolute;left:60px;right:60px;padding:30px 38px}.mb{flex:1;text-align:center;font-size:40px;line-height:84px;height:84px;border:2px solid #2C8CA5;background:rgba(40,130,155,.14);color:#A7E3F0;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}.mb:active{opacity:.55}
 .mwrap{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center}
@@ -351,8 +352,8 @@ document.getElementById('ver').addEventListener('click',()=>call('checkUpdate'))
 document.getElementById('bset').addEventListener('click',()=>call('settings'));
 function paintBadges(){let B={};try{B=JSON.parse(call('badges')||'{}')}catch(e){}document.querySelectorAll('#dock .ic').forEach(d=>{const n=B[d.dataset.pkg]||0;let b=d.querySelector('.bdg');if(!n){if(b)b.remove();return}if(!b){b=document.createElement('b');b.className='bdg';d.querySelector('.hx').appendChild(b)}b.textContent=n>99?'99+':n})}
 function renderMedia(){let m={};try{m=JSON.parse(call('media')||'{}')}catch(e){}const c=document.getElementById('mchip');
- if(m.active&&m.title){c.textContent=(m.playing?'❚❚ ':'▶ ')+m.title+(m.artist?' · '+m.artist:'');c.style.display=(window.__vOn||window.__txOn)?'none':'flex';window.__media=true}
- else{c.style.display='none';window.__media=false}}
+ // la franja de Jarvis ya no muestra la música (eso vive solo en el panel 2); se deja oculta siempre
+ c.style.display='none';window.__media=!!(m.active&&m.title)}
 document.getElementById('mchip').addEventListener('click',e=>{e.stopPropagation();openPlayer()});
 document.getElementById('bmid').addEventListener('click',openDrawer);
 setInterval(()=>{if(!document.hidden)renderMedia()},4000);
