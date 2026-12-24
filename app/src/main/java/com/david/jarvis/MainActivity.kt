@@ -1436,6 +1436,40 @@ class MainActivity : Activity() {
             return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP)
         }
 
+        /** Botones propios que declara la app que está sonando (p. ej. aleatorio/repetir/me gusta en Namida),
+         *  leídos en vivo de su MediaSession — nada fijo a una app, si la app no declara nada no sale nada. */
+        @JavascriptInterface
+        fun mediaActions(): String {
+            val arr = JSONArray()
+            val c = activeMedia() ?: return arr.toString()
+            val ps = c.playbackState ?: return arr.toString()
+            val pkg = try { c.packageName } catch (_: Exception) { null }
+            val res = if (pkg != null) try { packageManager.getResourcesForApplication(pkg) } catch (_: Exception) { null } else null
+            for (ca in ps.customActions) {
+                val o = JSONObject().put("action", ca.action).put("label", ca.name?.toString() ?: "")
+                try {
+                    if (res != null && ca.icon != 0) {
+                        val d = res.getDrawable(ca.icon, null)
+                        if (d != null) {
+                            val sz = 64
+                            val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                            val cv = Canvas(bmp)
+                            d.setBounds(0, 0, sz, sz)
+                            d.setTint(Color.parseColor("#FFD27A"))
+                            d.draw(cv)
+                            val bo = java.io.ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.PNG, 100, bo)
+                            o.put("icon", "data:image/png;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP))
+                        }
+                    }
+                } catch (_: Exception) {}
+                arr.put(o)
+            }
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        fun mediaCustomCmd(action: String) { try { activeMedia()?.transportControls?.sendCustomAction(action, null) } catch (_: Exception) {} }
+
         @JavascriptInterface
         fun mediaCmd(cmd: String) {
             val c = activeMedia() ?: return
