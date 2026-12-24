@@ -1490,6 +1490,8 @@ class MainActivity : Activity() {
             if (ps != null && ps.state == android.media.session.PlaybackState.STATE_PLAYING) pos += ((android.os.SystemClock.elapsedRealtime() - ps.lastPositionUpdateTime) * ps.playbackSpeed).toLong()
             o.put("dur", dur); o.put("pos", pos.coerceIn(0, if (dur > 0) dur else pos))
             o.put("pkg", c.packageName)
+            try { o.put("shuffle", c.shuffleMode != android.media.session.PlaybackState.SHUFFLE_MODE_NONE) } catch (_: Exception) {}
+            try { o.put("repeat", c.repeatMode) } catch (_: Exception) {}
             try { bp().edit().putString("lastMediaPkg", c.packageName).apply() } catch (_: Exception) {}
             return o.toString()
         }
@@ -1627,7 +1629,36 @@ class MainActivity : Activity() {
                 cmd == "prev" -> c.transportControls.skipToPrevious()
                 cmd == "next" -> c.transportControls.skipToNext()
                 cmd.startsWith("seek:") -> c.transportControls.seekTo(cmd.substring(5).toLongOrNull() ?: 0L)
+                cmd == "shuffle" -> try {
+                    val cur = c.shuffleMode
+                    c.transportControls.setShuffleMode(if (cur == android.media.session.PlaybackState.SHUFFLE_MODE_NONE) android.media.session.PlaybackState.SHUFFLE_MODE_ALL else android.media.session.PlaybackState.SHUFFLE_MODE_NONE)
+                } catch (_: Exception) {}
+                cmd == "repeat" -> try {
+                    val next = when (c.repeatMode) {
+                        android.media.session.PlaybackState.REPEAT_MODE_NONE -> android.media.session.PlaybackState.REPEAT_MODE_ALL
+                        android.media.session.PlaybackState.REPEAT_MODE_ALL -> android.media.session.PlaybackState.REPEAT_MODE_ONE
+                        else -> android.media.session.PlaybackState.REPEAT_MODE_NONE
+                    }
+                    c.transportControls.setRepeatMode(next)
+                } catch (_: Exception) {}
             }
+        }
+
+        // Volumen real de música del teléfono (stream de música), no un control falso.
+        @JavascriptInterface
+        fun mediaVolume(): String {
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            val cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            return JSONObject().put("cur", cur).put("max", max).toString()
+        }
+
+        @JavascriptInterface
+        fun mediaSetVolume(v: Int) {
+            try {
+                val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0)
+            } catch (_: Exception) {}
         }
 
         @JavascriptInterface
