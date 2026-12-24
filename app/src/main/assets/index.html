@@ -17,11 +17,11 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .greet{left:0;right:0;top:1170px;text-align:center;font-size:50px;letter-spacing:.2em;padding-left:.2em;font-weight:700;color:#E8FAFF;text-shadow:0 0 16px rgba(58,169,196,.7),0 2px 4px #000}
 .greet small{display:block;font-size:23px;letter-spacing:.35em;padding-left:.35em;color:#5FB2C6;font-weight:400;margin-top:8px}
 .tag{position:absolute;width:290px;height:104px;padding:8px 24px 0;display:flex;flex-direction:column;justify-content:center}
-.tag .k{font-size:20px;letter-spacing:.2em;color:#5FB2C6;line-height:1.2}
+.tag .k{font-size:20px;letter-spacing:.2em;color:#5FB2C6;line-height:1.2;display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag .v{font-size:46px;font-weight:700;color:#E8FAFF;letter-spacing:.03em;line-height:1.1;white-space:nowrap}.tag .v em{font-style:normal;font-size:24px;color:#8FD3E3;margin-left:6px;font-weight:400}
 .tag .ico{position:absolute;top:50%;transform:translateY(-50%)}
-.l1{clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,24px 100%,0 calc(100% - 24px));background:linear-gradient(135deg,rgba(40,130,155,.22),rgba(5,20,28,.72));border:2px solid #2C8CA5}
-.l2{background:linear-gradient(135deg,rgba(255,176,32,.18),rgba(20,12,4,.75));border:2px solid #C98A1A;clip-path:polygon(24px 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%,0 24px)}
+.l1{clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,24px 100%,0 calc(100% - 24px));background:repeating-linear-gradient(115deg,rgba(255,255,255,.028) 0 2px,transparent 2px 8px),radial-gradient(circle at 20% 0%,rgba(140,230,250,.14),transparent 55%),linear-gradient(135deg,rgba(40,130,155,.22),rgba(5,20,28,.72));border:2px solid #2C8CA5}
+.l2{background:repeating-linear-gradient(115deg,rgba(255,255,255,.028) 0 2px,transparent 2px 8px),radial-gradient(circle at 20% 0%,rgba(255,210,140,.16),transparent 55%),linear-gradient(135deg,rgba(255,176,32,.18),rgba(20,12,4,.75));border:2px solid #C98A1A;clip-path:polygon(24px 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%,0 24px)}
 .lead{position:absolute;height:2px;background:linear-gradient(90deg,#3AA9C4,transparent);opacity:.8}
 .row{left:46px;right:46px;top:1350px;display:flex;justify-content:space-between}
 .w{width:300px;height:318px;position:relative;display:flex;align-items:center;justify-content:center;padding-bottom:30px}
@@ -66,7 +66,9 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .layer{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;will-change:translate,transform;animation:fl var(--d,8s) ease-in-out var(--dl,0s) infinite}
 .layer>*{pointer-events:auto}
 @keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-.l1,.l2,.agenda,.chip{box-shadow:inset 0 2px 0 rgba(150,230,245,.38),inset 0 0 34px rgba(58,169,196,.14)}
+.l1,.l2,.agenda,.chip{box-shadow:inset 0 2px 0 rgba(150,230,245,.38),inset 0 0 34px rgba(58,169,196,.14),inset 0 -26px 46px -22px rgba(0,0,0,.55),0 14px 30px -8px rgba(0,0,0,.6)}
+.l1{box-shadow:inset 0 2px 0 rgba(150,230,245,.38),inset 0 0 34px rgba(58,169,196,.14),inset 0 -26px 46px -22px rgba(0,0,0,.55),0 14px 30px -8px rgba(0,0,0,.6),0 0 24px -4px rgba(58,169,196,.3)}
+.l2{box-shadow:inset 0 2px 0 rgba(255,210,122,.3),inset 0 0 34px rgba(255,176,32,.16),inset 0 -26px 46px -22px rgba(0,0,0,.55),0 14px 30px -8px rgba(0,0,0,.6),0 0 24px -4px rgba(255,176,32,.3)}
 .l2,.agenda{box-shadow:inset 0 2px 0 rgba(255,214,130,.40),inset 0 0 34px rgba(255,176,32,.12)}
 .tag .v,.w svg,.greet span{text-shadow:0 0 14px rgba(92,200,224,.45)}
 .holo{position:absolute;inset:0;pointer-events:none;z-index:5;background:repeating-linear-gradient(0deg,rgba(92,200,224,.03) 0 2px,transparent 2px 7px)}
@@ -80,7 +82,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 #mchip{position:relative;flex:none;display:none;align-items:center;max-width:270px;font-size:23px;letter-spacing:.06em;color:#FFD27A;padding:0 0 0 18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid #2C8CA5}#bmid{flex:1;min-width:0}#bmid span{overflow:hidden;text-overflow:ellipsis;max-width:520px}
 .ver{position:absolute;left:44px;top:84px;padding:14px 20px 14px 0;font-size:20px;letter-spacing:.2em;color:#2C8CA5;opacity:.75}
 .rep{position:absolute;right:44px;top:84px;padding:14px 0 14px 20px;font-size:20px;letter-spacing:.2em;color:#2C8CA5;opacity:.75;text-align:right}
-.hx{position:relative}.hx img{position:absolute;left:47px;top:47px;width:66px;height:66px;border-radius:15px}
+.hx{position:relative}.hx img{position:absolute;left:47px;top:47px;width:66px;height:66px;border-radius:15px;filter:saturate(.6) brightness(.97) drop-shadow(0 0 7px rgba(127,221,242,.5))}
 #status{cursor:pointer}
 
 .bdg{position:absolute;right:6px;top:2px;min-width:44px;height:44px;border-radius:22px;background:#FFB020;color:#1a1004;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 10px;box-shadow:0 0 16px rgba(255,176,32,.7);letter-spacing:0}
@@ -103,7 +105,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .mring{position:absolute;inset:0;border-radius:50%;border:2px dashed rgba(58,169,196,.35);animation:mspin 9s linear infinite}
 .mwrap.play .mring{border-color:rgba(255,178,32,.55);animation-duration:5s}
 @keyframes mspin{to{transform:rotate(360deg)}}
-.mart{position:relative;width:150px;height:150px;border-radius:24px;object-fit:cover;background:#0A1A22;border:2px solid #2C8CA5;box-shadow:0 8px 26px rgba(0,0,0,.5);transition:border-color .4s}
+.mart{position:relative;width:150px;height:150px;border-radius:24px;object-fit:cover;background:#0A1A22;border:2px solid #2C8CA5;box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 18px 30px -12px rgba(255,255,255,.22),inset 0 -22px 30px -14px rgba(0,0,0,.5);transition:border-color .4s}
 .mart.play{animation:artGlow 2.6s ease-in-out infinite}
 @keyframes artGlow{0%,100%{box-shadow:0 8px 26px rgba(0,0,0,.5),0 0 8px rgba(255,178,32,.22);border-color:#C98A1A}50%{box-shadow:0 8px 26px rgba(0,0,0,.5),0 0 26px rgba(255,178,32,.6);border-color:#FFD27A}}
 .meq{position:absolute;right:10px;bottom:10px;display:flex;align-items:flex-end;gap:4px;width:32px;height:24px;padding:3px 5px;background:#03080c;border-radius:7px;border:1px solid #C98A1A}
@@ -221,7 +223,7 @@ function hexrow(flags,letters,main,sub){const n=7,r=19,step=300/n;let c='',d='';
   d+=`<text x="${cx.toFixed(1)}" y="218" text-anchor="middle" font-family="Q" font-size="19" fill="${flags[i]?'#FFD27A':'#5FB2C6'}">${letters[i]}</text>`}
  return `<svg viewBox="0 0 300 300" width="300" height="300"><text x="150" y="100" text-anchor="middle" font-family="Q" font-weight="700" font-size="64" fill="${W}">${main}</text>${c}${d}<text x="150" y="262" text-anchor="middle" font-family="Q" font-size="21" letter-spacing="3" fill="#E3C27A">${sub}</text></svg>`}
 function hexframe(icon){const p=(r)=>[0,1,2,3,4,5].map(k=>pt(150,150,r,-90+60*k).map(v=>v.toFixed(1)).join(',')).join(' ');
- return `<svg viewBox="0 0 300 300"><polygon points="${p(130)}" fill="rgba(40,130,155,.18)" stroke="#2C8CA5" stroke-width="4" style="filter:drop-shadow(0 0 5px #3AA9C4)"/><polygon points="${p(112)}" fill="none" stroke="#124A5A" stroke-width="1.6" stroke-dasharray="3 6"/><g transform="translate(95 95) scale(4.6)" fill="none" stroke="#7FDDF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>`}
+ return `<svg viewBox="0 0 300 300"><defs><radialGradient id="hxsh" cx="32%" cy="22%" r="60%"><stop offset="0%" stop-color="#bfeeff" stop-opacity=".22"/><stop offset="100%" stop-color="#bfeeff" stop-opacity="0"/></radialGradient></defs><polygon points="${p(130)}" fill="rgba(40,130,155,.18)" stroke="#2C8CA5" stroke-width="4" style="filter:drop-shadow(0 0 7px #3AA9C4)"/><polygon points="${p(130)}" fill="url(#hxsh)"/><polygon points="${p(112)}" fill="none" stroke="#124A5A" stroke-width="1.6" stroke-dasharray="3 6"/><g transform="translate(95 95) scale(4.6)" fill="none" stroke="#7FDDF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>`}
 
 // ---------- estado ----------
 let weather=null;try{weather=JSON.parse(localStorage.getItem('wx2')||'null')}catch(e){}
@@ -290,12 +292,13 @@ function renderAgenda(){let o;try{o=JSON.parse(call('nextEvent')||'{}')}catch(e)
  const t=document.getElementById('agt'),n=document.getElementById('agn'),s=document.getElementById('ags'),gs=document.getElementById('greetsub'),ek=document.getElementById('evk'),ev=document.getElementById('evv');
  if(!o.perm){t.textContent='+';n.textContent='ACTIVAR CALENDARIO';s.textContent='TOCA PARA DAR PERMISO';gs.textContent='CALENDARIO SIN CONECTAR';ev.innerHTML='--';ek.textContent='PRÓX. EVENTO';window.__needCal=true;return}
  window.__needCal=false;gs.textContent=o.today?(o.today+(o.today==1?' EVENTO HOY':' EVENTOS HOY')):'SIN EVENTOS HOY';
- if(!o.event){t.textContent='--:--';n.textContent='SIN EVENTOS PRÓXIMOS';s.textContent='ÚLTIMOS 14 DÍAS LIBRES';ev.innerHTML='0<em>PRÓX.</em>';return}
+ if(!o.event){t.textContent='--:--';n.textContent='SIN EVENTOS PRÓXIMOS';s.textContent='ÚLTIMOS 14 DÍAS LIBRES';ev.innerHTML='0<em>PRÓX.</em>';ek.textContent='PRÓX. EVENTO';return}
  const b=new Date(o.event.begin),now=new Date(),d0=new Date(now.getFullYear(),now.getMonth(),now.getDate()),d1=new Date(b.getFullYear(),b.getMonth(),b.getDate()),dd=Math.round((d1-d0)/864e5);
+ const ttl=(o.event.title&&o.event.title.trim())?o.event.title.trim():'(SIN TÍTULO)';
  t.textContent=o.event.allDay?'TODO EL DÍA':pad(b.getHours())+':'+pad(b.getMinutes());
- n.textContent=(o.event.title&&o.event.title.trim())?o.event.title.toUpperCase():'(SIN TÍTULO)';
+ n.textContent=ttl.toUpperCase();
  s.textContent=dd===0?'HOY':dd===1?'MAÑANA':DIAS[b.getDay()]+' '+b.getDate();
- ek.textContent='EVENTO EN';ev.innerHTML=dd===0?'HOY':dd+'<em>'+(dd===1?'DÍA':'DÍAS')+'</em>'}
+ ek.textContent=ttl.toUpperCase();ev.innerHTML=dd===0?'HOY':dd+'<em>'+(dd===1?'DÍA':'DÍAS')+'</em>'}
 function renderNotifs(){let o={};try{o=JSON.parse(call('notifs')||'{}')}catch(e){}const el=document.getElementById('notif');
  if(!o.perm){el.textContent='TOCA AQUÍ · ACTIVAR AVISOS';el.style.color='#C9A55A';window.__needNotif=true}
  else{window.__needNotif=false;el.style.color=o.count>0?'#FFC04D':'#5FB2C6';
