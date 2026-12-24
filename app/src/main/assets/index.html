@@ -79,6 +79,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 .bchip:active{opacity:.6}
 #mchip{position:relative;flex:none;display:none;align-items:center;max-width:270px;font-size:23px;letter-spacing:.06em;color:#FFD27A;padding:0 0 0 18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid #2C8CA5}#bmid{flex:1;min-width:0}#bmid span{overflow:hidden;text-overflow:ellipsis;max-width:520px}
 .ver{position:absolute;left:44px;top:84px;padding:14px 20px 14px 0;font-size:20px;letter-spacing:.2em;color:#2C8CA5;opacity:.75}
+.rep{position:absolute;right:44px;top:84px;padding:14px 0 14px 20px;font-size:20px;letter-spacing:.2em;color:#2C8CA5;opacity:.75;text-align:right}
 .hx{position:relative}.hx img{position:absolute;left:47px;top:47px;width:66px;height:66px;border-radius:15px}
 #status{cursor:pointer}
 
@@ -176,6 +177,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
   <div class="l1 bchip" id="bset" style="width:270px"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>AJUSTES</div>
  </div>
  <div class="ver" id="ver"></div>
+ <div class="rep" id="rep">REPORTES</div>
 </div>
 
 <div id="crashbox" style="display:none;position:fixed;inset:0;z-index:20;background:#03080c;color:#CFEFF5;padding:60px 18px;font:12px/1.35 monospace;white-space:pre-wrap;overflow:auto"></div>
@@ -376,7 +378,9 @@ function renderMedia(){let m={};try{m=JSON.parse(call('media')||'{}')}catch(e){}
 document.getElementById('mchip').addEventListener('click',e=>{e.stopPropagation();openPlayer()});
 document.getElementById('bmid').addEventListener('click',openDrawer);
 setInterval(()=>{if(!document.hidden)renderMedia()},4000);
-(function(){const v=call('version');if(v)document.getElementById('ver').textContent='JARVIS '+v+' · REPORTE';const e=document.getElementById('ver');e.style.pointerEvents='auto';e.style.padding='24px 20px';e.style.margin='-24px -20px';e.style.zIndex='30';e.onclick=()=>call('report')})();
+(function(){const v=call('version');if(v)document.getElementById('ver').textContent='JARVIS '+v;
+ const e=document.getElementById('ver');e.style.pointerEvents='auto';e.style.padding='24px 20px';e.style.margin='-24px -20px';e.style.zIndex='30';
+ const r=document.getElementById('rep');r.style.pointerEvents='auto';r.style.padding='24px 20px';r.style.margin='-24px -20px';r.style.zIndex='30';r.onclick=()=>call('report')})();
 tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();window.__ready=1;renderMedia()},60));setInterval(tickClock,5000);setInterval(refreshAll,60000);
 
 /* holograma: capas con flotación (CSS, en el compositor) + paralaje con giroscopio */
