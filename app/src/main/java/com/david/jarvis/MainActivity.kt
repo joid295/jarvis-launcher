@@ -221,6 +221,43 @@ class MainActivity : Activity() {
 
     // ---------- voz y órdenes ----------
     private var recognizer: android.speech.SpeechRecognizer? = null
+    private var liveRec: android.speech.SpeechRecognizer? = null
+    private var liveCapOk = true
+
+    /** Subtítulos en vivo (solo de adorno): corre el reconocedor del propio teléfono en paralelo
+     *  a la grabación que ya se envía a Gemini, para que el texto se vea crecer mientras hablas.
+     *  Si falla una sola vez (este teléfono ya dio código 5 antes), se apaga el resto de la sesión
+     *  y Jarvis sigue igual: la orden real siempre la decide Gemini, nunca este texto. */
+    private fun liveCaptionsStart(lang: String) {
+        if (!liveCapOk) return
+        try {
+            if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { liveCapOk = false; return }
+            val r = android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+            liveRec = r
+            r.setRecognitionListener(object : android.speech.RecognitionListener {
+                override fun onReadyForSpeech(p: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(v: Float) {}
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(e: Int) { liveCapOk = false }
+                override fun onPartialResults(b: Bundle?) {
+                    val t = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                    if (t.isNotEmpty()) js("window.onHeard&&onHeard(${q(t)},false)")
+                }
+                override fun onResults(b: Bundle?) {}
+                override fun onEvent(t: Int, b: Bundle?) {}
+            })
+            r.startListening(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang)
+                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            })
+        } catch (_: Exception) { liveCapOk = false }
+    }
+    private fun liveCaptionsStop() { try { liveRec?.cancel(); liveRec?.destroy() } catch (_: Exception) {}; liveRec = null }
 
     private fun dockCandidates(id: String) = when (id) {
         "phone" -> listOf("com.truecaller")
@@ -625,6 +662,7 @@ class MainActivity : Activity() {
         if (!isOnline()) { beep(android.media.ToneGenerator.TONE_SUP_ERROR); js("window.onHeardErr&&onHeardErr('SIN INTERNET · LA VOZ NECESITA CONEXIÓN')"); return }
         if (!quietNext) beep(android.media.ToneGenerator.TONE_PROP_BEEP)
         js("window.onListen&&onListen()")
+        runOnUiThread { liveCaptionsStart(vLangs[bp().getInt("vlang", 0).coerceIn(0, vLangs.size - 1)]) }
         Thread {
             Thread.sleep(if (quietNext) 0L else 160L)
             val sr = 16000
@@ -649,7 +687,7 @@ class MainActivity : Activity() {
                     if (!started && el > 6500) break
                     if (el > 14000) break
                 }
-            } finally { try { rec.stop() } catch (_: Exception) {}; rec.release() }
+            } finally { try { rec.stop() } catch (_: Exception) {}; rec.release(); runOnUiThread { liveCaptionsStop() } }
             if (gemTok != tok) return@Thread
             if (!started || speechMs < 120) {
                 runOnUiThread { if (quietNext) { quietNext = false; askState = null; js("window.onListenEnd&&onListenEnd()") } else js("window.onHeardErr&&onHeardErr('No te escuché')") }
@@ -746,7 +784,7 @@ class MainActivity : Activity() {
         handle(t)
     }
 
-    private fun stopListen() { gemTok++; try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
+    private fun stopListen() { gemTok++; try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null; liveCaptionsStop() }
 
     /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
     private fun runCommand(raw: String): String {
