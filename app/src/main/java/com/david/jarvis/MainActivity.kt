@@ -88,11 +88,17 @@ class MainActivity : Activity() {
         setContentView(root)
         widgetHost = AppWidgetHost(this, 1024)
         try {
-            val saved = getSharedPreferences("jarvis", MODE_PRIVATE).getInt("namidaWidgetId", -1)
-            if (saved != -1) {
-                val info = (getSystemService(Context.APPWIDGET_SERVICE) as AppWidgetManager).getAppWidgetInfo(saved)
-                if (info != null) attachWidget(saved, info)
-                else getSharedPreferences("jarvis", MODE_PRIVATE).edit().remove("namidaWidgetId").apply()
+            val sp = getSharedPreferences("jarvis", MODE_PRIVATE)
+            if (!sp.getBoolean("namidaWidgetCleanV1", false)) {
+                // primer intento tenía un widget mal colocado/posiblemente duplicado: empezar limpio una vez
+                try { widgetHost.deleteHost() } catch (_: Exception) {}
+                sp.edit().remove("namidaWidgetId").putBoolean("namidaWidgetCleanV1", true).apply()
+            } else {
+                val saved = sp.getInt("namidaWidgetId", -1)
+                if (saved != -1) {
+                    val info = (getSystemService(Context.APPWIDGET_SERVICE) as AppWidgetManager).getAppWidgetInfo(saved)
+                    if (info != null) attachWidget(saved, info) else sp.edit().remove("namidaWidgetId").apply()
+                }
             }
         } catch (_: Exception) {}
         registerReceiver(object : android.content.BroadcastReceiver() {
@@ -788,7 +794,9 @@ class MainActivity : Activity() {
 
     private fun attachWidget(id: Int, info: AppWidgetProviderInfo) {
         try {
-            widgetView?.let { root.removeView(it) }
+            // por seguridad, nunca dejar más de una vista de widget alojada a la vez
+            for (i in root.childCount - 1 downTo 0) { val ch = root.getChildAt(i); if (ch is AppWidgetHostView) root.removeViewAt(i) }
+            widgetView = null
             val hv = widgetHost.createView(this, id, info)
             hv.setAppWidget(id, info)
             val lp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
@@ -803,12 +811,23 @@ class MainActivity : Activity() {
     private fun placeWidget(hv: AppWidgetHostView, rect: JSONObject) {
         try {
             val d = resources.displayMetrics.density
+            val wPx = (rect.optDouble("width", 0.0) * d).toInt().coerceAtLeast(1)
+            val hPx = (rect.optDouble("height", 0.0) * d).toInt().coerceAtLeast(1)
             val lp = hv.layoutParams as FrameLayout.LayoutParams
-            lp.width = (rect.optDouble("width", 0.0) * d).toInt().coerceAtLeast(1)
-            lp.height = (rect.optDouble("height", 0.0) * d).toInt().coerceAtLeast(1)
+            lp.width = wPx
+            lp.height = hPx
             lp.leftMargin = (rect.optDouble("left", 0.0) * d).toInt()
             lp.topMargin = (rect.optDouble("top", 0.0) * d).toInt()
             hv.layoutParams = lp
+            // avisarle al widget el tamaño real en el que se está mostrando, para que no se quede
+            // con el layout por defecto (esto es lo oficial para que un AppWidgetHost no deforme el widget)
+            val wDp = (wPx / d).toInt(); val hDp = (hPx / d).toInt()
+            val opts = Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, wDp); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, wDp)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, hDp); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, hDp)
+            }
+            hv.updateAppWidgetOptions(opts)
+            hv.requestLayout()
             hv.visibility = View.VISIBLE
         } catch (_: Exception) {}
     }
