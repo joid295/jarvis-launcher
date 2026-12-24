@@ -1490,8 +1490,11 @@ class MainActivity : Activity() {
             if (ps != null && ps.state == android.media.session.PlaybackState.STATE_PLAYING) pos += ((android.os.SystemClock.elapsedRealtime() - ps.lastPositionUpdateTime) * ps.playbackSpeed).toLong()
             o.put("dur", dur); o.put("pos", pos.coerceIn(0, if (dur > 0) dur else pos))
             o.put("pkg", c.packageName)
-            try { o.put("shuffle", c.shuffleMode != android.media.session.PlaybackState.SHUFFLE_MODE_NONE) } catch (_: Exception) {}
-            try { o.put("repeat", c.repeatMode) } catch (_: Exception) {}
+            // Android no expone getShuffleMode()/getRepeatMode() en la MediaController pública
+            // (solo existen, ocultos, en la plataforma); por eso Jarvis no puede saber ni cambiar
+            // el estado real de aleatorio/repetir de la app de música. Se deja en false/0 para
+            // ser honesto: el botón en pantalla avisa de esta limitación en vez de fingir que funciona.
+            o.put("shuffle", false); o.put("repeat", 0)
             try { bp().edit().putString("lastMediaPkg", c.packageName).apply() } catch (_: Exception) {}
             return o.toString()
         }
@@ -1629,18 +1632,9 @@ class MainActivity : Activity() {
                 cmd == "prev" -> c.transportControls.skipToPrevious()
                 cmd == "next" -> c.transportControls.skipToNext()
                 cmd.startsWith("seek:") -> c.transportControls.seekTo(cmd.substring(5).toLongOrNull() ?: 0L)
-                cmd == "shuffle" -> try {
-                    val cur = c.shuffleMode
-                    c.transportControls.setShuffleMode(if (cur == android.media.session.PlaybackState.SHUFFLE_MODE_NONE) android.media.session.PlaybackState.SHUFFLE_MODE_ALL else android.media.session.PlaybackState.SHUFFLE_MODE_NONE)
-                } catch (_: Exception) {}
-                cmd == "repeat" -> try {
-                    val next = when (c.repeatMode) {
-                        android.media.session.PlaybackState.REPEAT_MODE_NONE -> android.media.session.PlaybackState.REPEAT_MODE_ALL
-                        android.media.session.PlaybackState.REPEAT_MODE_ALL -> android.media.session.PlaybackState.REPEAT_MODE_ONE
-                        else -> android.media.session.PlaybackState.REPEAT_MODE_NONE
-                    }
-                    c.transportControls.setRepeatMode(next)
-                } catch (_: Exception) {}
+                // Android no deja a un launcher leer ni cambiar el aleatorio/repetir real de otra
+                // app (esos métodos existen en la plataforma pero están ocultos para apps de
+                // terceros); por eso aquí no se hace nada: el botón en pantalla avisa de esto.
             }
         }
 

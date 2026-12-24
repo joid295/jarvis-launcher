@@ -566,7 +566,7 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
  }
  $('mBar').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();let m={};try{m=JSON.parse(call('mediaFull')||'{}')}catch(_){};if(m.dur>0){call('mediaCmd','seek:'+Math.round((e.clientX-r.left)/r.width*m.dur));setTimeout(renderM,300)}});
  $('mP').onclick=()=>{call('mediaCmd','prev');setTimeout(renderM,500)};$('mN').onclick=()=>{call('mediaCmd','next');setTimeout(renderM,500)};$('mT').onclick=()=>{call('mediaToggle');setTimeout(renderM,400)};
- $('mShuf').onclick=()=>{call('mediaCmd','shuffle');setTimeout(renderM,300)};$('mRep').onclick=()=>{call('mediaCmd','repeat');setTimeout(renderM,300)};
+ $('mShuf').onclick=$('mRep').onclick=()=>{T('Android no deja controlar esto desde fuera de tu app de música')};
  $('mBat').onclick=e=>{e.stopPropagation();if(!call('mediaAppSettings'))T('Abre tu música una vez primero')};
  function renderVol(){let v={};try{v=JSON.parse(call('mediaVolume')||'{}')}catch(e){}const pc=v.max?v.cur/v.max:0;$('volFill').style.width=(pc*100)+'%';window.__volMax=v.max||15}
  $('volTrack').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();const pc=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));call('mediaSetVolume',Math.round(pc*(window.__volMax||15)));renderVol()});
