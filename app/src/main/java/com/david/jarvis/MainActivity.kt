@@ -70,6 +70,17 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = window.decorView.systemUiVisibility and
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
 
+        // Para que la lectura de qué suena (MediaSession) no muera en segundo plano: si Jarvis
+        // no está exenta de la optimización de batería, pide el permiso cada vez que se abre
+        // (no solo tras actualizar). Si ya está concedido, isIgnoringBatteryOptimizations()
+        // devuelve true y esto no hace nada ni interrumpe.
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+            }
+        } catch (_: Exception) {}
+
         web = WebView(this)
         web.setBackgroundColor(Color.parseColor("#03080C"))
         web.overScrollMode = View.OVER_SCROLL_NEVER
@@ -1478,7 +1489,21 @@ class MainActivity : Activity() {
             var pos = ps?.position ?: 0L
             if (ps != null && ps.state == android.media.session.PlaybackState.STATE_PLAYING) pos += ((android.os.SystemClock.elapsedRealtime() - ps.lastPositionUpdateTime) * ps.playbackSpeed).toLong()
             o.put("dur", dur); o.put("pos", pos.coerceIn(0, if (dur > 0) dur else pos))
+            o.put("pkg", c.packageName)
+            try { bp().edit().putString("lastMediaPkg", c.packageName).apply() } catch (_: Exception) {}
             return o.toString()
+        }
+
+        // Para que David pueda, con un toque, sacar a su app de música de la optimización de
+        // batería de su Honor sin tener que buscarla en Ajustes: abre la pantalla de la app
+        // (la que sonó más recientemente si ahora mismo no hay nada activo).
+        @JavascriptInterface
+        fun mediaAppSettings(): Boolean {
+            val pkg = activeMedia()?.packageName ?: bp().getString("lastMediaPkg", null) ?: return false
+            return try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (e: Exception) { false }
         }
 
         @JavascriptInterface
