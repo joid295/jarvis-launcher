@@ -424,9 +424,13 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
  p.innerHTML='<div class="p2h"><span>PANEL 2</span><small>◂ DESLIZA PARA VOLVER</small></div>'+
  '<div class="card l1" style="top:250px;height:430px" id="cF"><div id="fR" style="position:absolute;left:34px;top:62px"></div><div style="position:absolute;left:400px;top:46px;right:38px"><div class="k">ENFOQUE</div><div class="v" id="fV">INACTIVO</div><div class="s" id="fS" style="margin-top:14px"></div></div><div class="hbtn" id="fB"><svg viewBox="0 0 100 100" width="170" height="170"><polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="rgba(255,176,32,.16)" stroke="#C98A1A" stroke-width="2.5" style="filter:drop-shadow(0 0 5px #FFB020)"/><text id="fBt" x="50" y="64" text-anchor="middle" font-size="40" fill="#FFD27A">▶</text></svg></div></div>'+
   '<div class="card l2" style="top:710px;height:290px" id="cM"><div class="k">REPRODUCTOR</div>'+
+  '<div id="mNatBtn" style="position:absolute;right:28px;top:18px;z-index:5;font-size:18px;letter-spacing:.08em;color:#5CC8E0;padding:6px 10px;border:1px solid #2E6B7A;border-radius:8px">WIDGET</div>'+
+  '<div id="mCustom">'+
   '<div style="position:absolute;left:20px;top:40px"><div class="mwrap" id="mWrap"><div class="mring"></div><img id="mArt" class="mart" style="display:none"><div id="mNoArt" class="mart" style="display:flex;align-items:center;justify-content:center;font-size:40px">♪</div><div class="meq" id="mEq" style="display:none"><i></i><i></i><i></i></div></div></div>'+
   '<div style="position:absolute;left:156px;right:38px;top:50px"><div class="v mtt" id="mV" style="font-size:34px;margin-top:0"><span>NADA SONANDO</span></div><div class="s" id="mS" style="margin-top:4px"></div><div class="mbar" id="mBar"><b id="mBarF"></b></div></div>'+
-  '<div style="position:absolute;left:38px;right:38px;bottom:26px;display:flex;gap:16px;align-items:center"><div id="mCustWrap" style="display:flex;gap:10px"></div><div class="mb" id="mP">◂◂</div><div class="mb" id="mT" style="flex:1.6;color:#FFD27A;border-color:#C98A1A">▶</div><div class="mb" id="mN">▸▸</div></div></div>'+
+  '<div style="position:absolute;left:38px;right:38px;bottom:26px;display:flex;gap:16px;align-items:center"><div id="mCustWrap" style="display:flex;gap:10px"></div><div class="mb" id="mP">◂◂</div><div class="mb" id="mT" style="flex:1.6;color:#FFD27A;border-color:#C98A1A">▶</div><div class="mb" id="mN">▸▸</div></div>'+
+  '</div>'+
+  '<div id="mNatSlot" style="display:none;position:absolute;left:20px;top:40px;right:20px;bottom:24px;pointer-events:none"></div>'+
  '<div class="card l1" style="top:1030px;height:340px" id="cI"><div class="k">IDEAS POR VOZ</div><div class="hbtn" id="iB" style="top:12px;right:30px"><svg viewBox="0 0 100 100" width="120" height="120"><polygon points="50,4 90,27 90,73 50,96 10,73 10,27" fill="rgba(40,130,155,.2)" stroke="#3AA9C4" stroke-width="2.5"/><text x="50" y="62" text-anchor="middle" font-size="34" fill="#A7E3F0">🎙</text></svg></div><div id="iL" style="margin-top:12px;width:800px"></div></div>'+
  '<div class="card l2" style="top:1400px;height:310px" id="cA"><div class="k">AHORRO</div><div id="aR" style="position:absolute;left:34px;top:70px"></div><div style="position:absolute;left:310px;top:70px;right:38px"><div class="v" id="aV">DEFINE TU META</div><div class="s" id="aS">TOCA PARA EDITAR</div><div id="aB" style="margin-top:18px"></div></div></div>';
  st.appendChild(p);
@@ -464,6 +468,7 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
  $('mBar').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();let m={};try{m=JSON.parse(call('mediaFull')||'{}')}catch(_){};if(m.dur>0){call('mediaCmd','seek:'+Math.round((e.clientX-r.left)/r.width*m.dur));setTimeout(renderM,300)}});
  $('mP').onclick=()=>{call('mediaCmd','prev');setTimeout(renderM,500)};$('mN').onclick=()=>{call('mediaCmd','next');setTimeout(renderM,500)};$('mT').onclick=()=>{call('mediaToggle');setTimeout(renderM,400)};
  $('mV').onclick=()=>{if(window.__media&&window.openPlayer){window.openPlayer()}};
+ $('mNatBtn').onclick=()=>toggleNatWidget();
  function renderI(){let a=[];try{a=JSON.parse(call('ideas')||'[]')}catch(e){}const box=$('iL');box.innerHTML='';
   if(!a.length){box.innerHTML='<div class="s" style="margin-top:50px">DILE A JARVIS: «IDEA, …» Y LA GUARDA AQUÍ</div>';return}
   a.slice(0,4).forEach((x,i)=>{const d=document.createElement('div');d.className='idea';const dt=new Date(x.at);d.innerHTML='<em>'+pad(dt.getDate())+'/'+pad(dt.getMonth()+1)+'</em><span></span>';d.querySelector('span').textContent=x.t;
@@ -479,8 +484,20 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
   else if(id==='ah_m'){a.m=parseFloat(v.replace(',','.'))||0;localStorage.setItem('ahorro',JSON.stringify(a));call('ask','ah_s','Ahorrado hasta hoy en dólares',a.s||0)}
   else if(id==='ah_s'){a.s=parseFloat(v.replace(',','.'))||0;localStorage.setItem('ahorro',JSON.stringify(a));renderA()}};
   function all(){renderF();renderM();renderI();renderA()}
- function openP2(){p.classList.add('open');all()}
- function closeP2(){p.classList.remove('open')}
+ let natOn=false;
+ function reportSlotRect(){if(!natOn)return;const el=document.getElementById('mNatSlot');if(!el)return;const r=el.getBoundingClientRect();try{call('mediaWidgetShow',JSON.stringify({left:r.left,top:r.top,width:r.width,height:r.height}))}catch(e){}}
+ function applyNatMode(on){natOn=on;const c=document.getElementById('mCustom'),s=document.getElementById('mNatSlot'),b=document.getElementById('mNatBtn');if(!c||!s)return;c.style.display=on?'none':'block';s.style.display=on?'block':'none';if(b){b.style.color=on?'#FFD27A':'#5CC8E0';b.style.borderColor=on?'#C98A1A':'#2E6B7A';b.textContent=on?'MI VISTA':'WIDGET'}
+ if(on)reportSlotRect();else try{call('mediaWidgetHideView')}catch(e){}}
+ let natMsgT=null;
+ function natMsg(t){const b=$('mNatBtn');if(!b)return;clearTimeout(natMsgT);b.textContent=t;natMsgT=setTimeout(()=>{b.textContent=natOn?'MI VISTA':'WIDGET'},2600)}
+ window.onNamidaWidget=(ok,reason)=>{if(ok){localStorage.setItem('jnat','1');applyNatMode(true)}else{localStorage.removeItem('jnat');applyNatMode(false);if(reason==='sin widget')natMsg('SIN WIDGET PROPIO');else if(reason)natMsg('NO SE PUDO')}}
+ function toggleNatWidget(){if(natOn){try{call('mediaWidgetUnbind')}catch(e){}applyNatMode(false);return}
+ let r={};try{r=JSON.parse(call('mediaWidgetInfo')||'{}')}catch(e){}
+ if(!r.has){natMsg('SIN WIDGET PROPIO');return}
+ if(r.bound){applyNatMode(true);return}
+ natMsg('ACEPTA EL PERMISO…');try{call('mediaWidgetBind')}catch(e){}}
+ function openP2(){p.classList.add('open');all();if(localStorage.getItem('jnat')==='1')applyNatMode(true);requestAnimationFrame(()=>requestAnimationFrame(reportSlotRect))}
+ function closeP2(){p.classList.remove('open');try{call('mediaWidgetHideView')}catch(e){}}
  window.openP2=openP2;
  let x0=null,y0=null;p.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
  p.addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(dx>120&&Math.abs(dy)<Math.abs(dx)*.6)closeP2()},{passive:true});
@@ -488,6 +505,7 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
  window.onHome=(o=>()=>{closeP2();window.__closePlayer&&window.__closePlayer();o&&o()})(window.onHome);
  setInterval(()=>{if(p.classList.contains('open')&&!document.hidden)all()},6000);
  setInterval(()=>{if(p.classList.contains('open')&&!document.hidden)renderM()},1000);
+ setInterval(()=>{if(p.classList.contains('open')&&!document.hidden&&natOn)reportSlotRect()},1000);
 })();
 </script>
 <div id="perms" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:99998;background:rgba(3,10,14,.97);flex-direction:column;padding:34px 22px 28px;box-sizing:border-box;font-family:Quantico,sans-serif;color:#E6F7FB">

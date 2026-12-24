@@ -26,6 +26,11 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.View
 import android.view.WindowManager
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.widget.FrameLayout
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -41,6 +46,11 @@ class MainActivity : Activity() {
     companion object { @Volatile var visible = false }
 
     private lateinit var web: WebView
+    private lateinit var root: FrameLayout
+    private lateinit var widgetHost: AppWidgetHost
+    private var widgetView: AppWidgetHostView? = null
+    private var pendingWidgetProvider: AppWidgetProviderInfo? = null
+    private var lastWidgetRect: JSONObject? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +83,18 @@ class MainActivity : Activity() {
         web.webChromeClient = WebChromeClient()
         web.webViewClient = WebViewClient()
         web.addJavascriptInterface(Bridge(), "Jarvis")
-        setContentView(web)
+        root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        widgetHost = AppWidgetHost(this, 1024)
+        try {
+            val saved = getSharedPreferences("jarvis", MODE_PRIVATE).getInt("namidaWidgetId", -1)
+            if (saved != -1) {
+                val info = (getSystemService(Context.APPWIDGET_SERVICE) as AppWidgetManager).getAppWidgetInfo(saved)
+                if (info != null) attachWidget(saved, info)
+                else getSharedPreferences("jarvis", MODE_PRIVATE).edit().remove("namidaWidgetId").apply()
+            }
+        } catch (_: Exception) {}
         registerReceiver(object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) { Updater.installIfReady(c) }
         }, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
@@ -112,6 +133,7 @@ class MainActivity : Activity() {
         super.onPause()
         resumedNow = false
         stopListen()
+        try { widgetHost.stopListening() } catch (_: Exception) {}
     }
 
     override fun onStop() {
@@ -125,6 +147,7 @@ class MainActivity : Activity() {
         hideStatusBar()
         visible = true; resumedNow = true
         try { web.onResume(); web.resumeTimers() } catch (_: Exception) {}
+        try { widgetHost.startListening() } catch (_: Exception) {}
         web.postDelayed({
             if (!visible) return@postDelayed
             autoSetup()
@@ -741,6 +764,20 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 42) {
+            val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1
+            val info = pendingWidgetProvider
+            if (resultCode == RESULT_OK && id != -1 && info != null) {
+                getSharedPreferences("jarvis", MODE_PRIVATE).edit().putInt("namidaWidgetId", id).apply()
+                attachWidget(id, info)
+                js("window.onNamidaWidget&&onNamidaWidget(true)")
+            } else {
+                if (id != -1) try { widgetHost.deleteAppWidgetId(id) } catch (_: Exception) {}
+                js("window.onNamidaWidget&&onNamidaWidget(false)")
+            }
+            pendingWidgetProvider = null
+            return
+        }
         if (requestCode != 11) return
         val t = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (resultCode != RESULT_OK || t.isNullOrEmpty()) { js("window.onHeardErr&&onHeardErr('No te escuché')"); return }
@@ -748,6 +785,33 @@ class MainActivity : Activity() {
     }
 
     private fun stopListen() { gemTok++; try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null }
+
+    private fun attachWidget(id: Int, info: AppWidgetProviderInfo) {
+        try {
+            widgetView?.let { root.removeView(it) }
+            val hv = widgetHost.createView(this, id, info)
+            hv.setAppWidget(id, info)
+            val lp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+            hv.layoutParams = lp
+            hv.visibility = View.GONE // se hace visible cuando el panel 2 manda su rect real
+            root.addView(hv)
+            widgetView = hv
+            lastWidgetRect?.let { placeWidget(hv, it) }
+        } catch (_: Exception) {}
+    }
+
+    private fun placeWidget(hv: AppWidgetHostView, rect: JSONObject) {
+        try {
+            val d = resources.displayMetrics.density
+            val lp = hv.layoutParams as FrameLayout.LayoutParams
+            lp.width = (rect.optDouble("width", 0.0) * d).toInt().coerceAtLeast(1)
+            lp.height = (rect.optDouble("height", 0.0) * d).toInt().coerceAtLeast(1)
+            lp.leftMargin = (rect.optDouble("left", 0.0) * d).toInt()
+            lp.topMargin = (rect.optDouble("top", 0.0) * d).toInt()
+            hv.layoutParams = lp
+            hv.visibility = View.VISIBLE
+        } catch (_: Exception) {}
+    }
 
     /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
     private fun runCommand(raw: String): String {
@@ -1432,6 +1496,76 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun mediaCustomCmd(action: String) { try { activeMedia()?.transportControls?.sendCustomAction(action, null) } catch (_: Exception) {} }
+
+        // --- widget nativo de la app que está sonando (p.ej. Namida), alojado dentro del panel 2 ---
+        @JavascriptInterface
+        fun mediaWidgetInfo(): String {
+            val o = JSONObject()
+            try {
+                val pkg = activeMedia()?.packageName ?: return o.put("has", false).toString()
+                val mgr = getSystemService(Context.APPWIDGET_SERVICE) as AppWidgetManager
+                val infos = mgr.getInstalledProvidersForPackage(pkg, android.os.Process.myUserHandle())
+                val info = infos.firstOrNull() ?: return o.put("has", false).toString()
+                val already = getSharedPreferences("jarvis", MODE_PRIVATE).getInt("namidaWidgetId", -1) != -1
+                o.put("has", true).put("pkg", pkg).put("label", info.loadLabel(packageManager).toString()).put("bound", already)
+            } catch (_: Exception) { o.put("has", false) }
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun mediaWidgetBind() {
+            runOnUiThread {
+                try {
+                    val pkg = activeMedia()?.packageName ?: run { js("window.onNamidaWidget&&onNamidaWidget(false,'sin reproduccion activa')"); return@runOnUiThread }
+                    val mgr = getSystemService(Context.APPWIDGET_SERVICE) as AppWidgetManager
+                    val info = mgr.getInstalledProvidersForPackage(pkg, android.os.Process.myUserHandle()).firstOrNull()
+                        ?: run { js("window.onNamidaWidget&&onNamidaWidget(false,'sin widget')"); return@runOnUiThread }
+                    val id = widgetHost.allocateAppWidgetId()
+                    if (mgr.bindAppWidgetIdIfAllowed(id, info.provider)) {
+                        getSharedPreferences("jarvis", MODE_PRIVATE).edit().putInt("namidaWidgetId", id).apply()
+                        attachWidget(id, info)
+                        js("window.onNamidaWidget&&onNamidaWidget(true)")
+                    } else {
+                        pendingWidgetProvider = info
+                        val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                        }
+                        @Suppress("DEPRECATION") startActivityForResult(bindIntent, 42)
+                    }
+                } catch (e: Exception) { js("window.onNamidaWidget&&onNamidaWidget(false,'error')") }
+            }
+        }
+
+        @JavascriptInterface
+        fun mediaWidgetUnbind() {
+            runOnUiThread {
+                try {
+                    val id = getSharedPreferences("jarvis", MODE_PRIVATE).getInt("namidaWidgetId", -1)
+                    widgetView?.let { root.removeView(it) }
+                    widgetView = null
+                    if (id != -1) { widgetHost.deleteAppWidgetId(id) }
+                    getSharedPreferences("jarvis", MODE_PRIVATE).edit().remove("namidaWidgetId").apply()
+                } catch (_: Exception) {}
+            }
+        }
+
+        // rect en px CSS (mismas unidades que dp aquí, el WebView no usa zoom) del hueco donde debe caber el widget
+        @JavascriptInterface
+        fun mediaWidgetShow(rectJson: String) {
+            runOnUiThread {
+                try {
+                    lastWidgetRect = JSONObject(rectJson)
+                    widgetView?.let { placeWidget(it, lastWidgetRect!!) }
+                } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun mediaWidgetHideView() { runOnUiThread { widgetView?.visibility = View.GONE } }
+
+        @JavascriptInterface
+        fun mediaWidgetShowView() { runOnUiThread { widgetView?.visibility = View.VISIBLE } }
 
         @JavascriptInterface
         fun mediaCmd(cmd: String) {
