@@ -487,19 +487,24 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
   stage.insertBefore(l,ver);stage.querySelectorAll(sel).forEach(el=>{if(el.parentElement===stage)l.appendChild(el)});lays.push({l,d,x:0,y:0})});
  const bg=document.getElementById('bgl');
  let tx=0,ty=0,cx=0,cy=0,bx=null,by=null,dirty=false;
- addEventListener('deviceorientation',e=>{if(e.gamma==null)return;
+ const oriHandler=e=>{if(e.gamma==null)return;
   if(bx===null){bx=e.gamma;by=e.beta}
   bx+=(e.gamma-bx)*0.01;by+=(e.beta-by)*0.01;
-  tx=Math.max(-1,Math.min(1,(e.gamma-bx)/14));ty=Math.max(-1,Math.min(1,(e.beta-by)/14));dirty=true});
- let last=0;
- function tick(t){requestAnimationFrame(tick);
+  tx=Math.max(-1,Math.min(1,(e.gamma-bx)/14));ty=Math.max(-1,Math.min(1,(e.beta-by)/14));dirty=true};
+ addEventListener('deviceorientation',oriHandler);
+ let last=0,pOn=true,raf=null;
+ // en modo batería baja (window.__battSave) se apaga: deja de escuchar el giroscopio -tiene su
+ // propio costo de batería- y para el bucle de animación, en vez de dejarlo corriendo de fondo.
+ window.__stopParallax=()=>{if(!pOn)return;pOn=false;if(raf)cancelAnimationFrame(raf);removeEventListener('deviceorientation',oriHandler)};
+ window.__startParallax=()=>{if(pOn)return;pOn=true;addEventListener('deviceorientation',oriHandler);raf=requestAnimationFrame(tick)};
+ function tick(t){if(!pOn)return;raf=requestAnimationFrame(tick);
   if(document.hidden||!dirty||t-last<32)return;last=t;
   cx+=(tx-cx)*.2;cy+=(ty-cy)*.2;
   if(Math.abs(tx-cx)<.002&&Math.abs(ty-cy)<.002){cx=tx;cy=ty;dirty=false}
   lays.forEach(o=>{o.l.style.translate=(cx*o.d).toFixed(1)+'px '+(cy*o.d).toFixed(1)+'px'});
   bg.style.translate=(-cx*14).toFixed(1)+'px '+(-cy*14).toFixed(1)+'px';
  }
- requestAnimationFrame(tick);
+ raf=requestAnimationFrame(tick);
 })();
 </script>
 <script>

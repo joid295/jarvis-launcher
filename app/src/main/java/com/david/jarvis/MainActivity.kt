@@ -299,6 +299,7 @@ class MainActivity : Activity() {
     private var askTtl = 45000L
     private var askRaw = false
     private var lowAlerted = false
+    private var battSaveOn = false
     private var lastSsid: String? = ""
 
     private fun nextAlarmText(): String {
@@ -527,7 +528,7 @@ class MainActivity : Activity() {
         registerReceiver(object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 val pct = i.getIntExtra("level", -1) * 100 / i.getIntExtra("scale", 100); val chg = i.getIntExtra("plugged", 0) != 0
-                if (chg || pct > 25) lowAlerted = false
+                if (chg || pct > 25) { lowAlerted = false; if (battSaveOn) exitBatterySave() }
                 else if (pct in 0..20 && !lowAlerted) {
                     lowAlerted = true
                     Toast.makeText(c, "Batería al $pct%", Toast.LENGTH_LONG).show()
@@ -539,6 +540,7 @@ class MainActivity : Activity() {
                             nmg.notify(7, android.app.Notification.Builder(c, "jarvis").setSmallIcon(android.R.drawable.ic_lock_idle_low_battery).setContentTitle("Batería al $pct%").setContentText("Conecta el cargador").build())
                     } catch (_: Exception) {}
                 }
+                if (!chg && pct in 0..15 && !battSaveOn) enterBatterySave(c, pct)
             }
         }, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
         registerReceiver(object : android.content.BroadcastReceiver() {
@@ -553,6 +555,37 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED && !bp().getBoolean("askedNotif", false)) {
             bp().edit().putBoolean("askedNotif", true).apply(); web.postDelayed({ requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 13) }, 9000)
         }
+    }
+
+    /** Modo batería baja (≤15%, sin cargador): lo único que Jarvis puede hacer de verdad por su
+     *  cuenta es bajar su propio brillo y pausar su animación de fondo -eso sí reduce lo que
+     *  consume-. Activar el ahorro de batería del sistema (o algo en otras apps) no lo puede
+     *  hacer ninguna app normal sin permisos de sistema que Jarvis no tiene; por eso, en vez de
+     *  fingir que lo prende solo, le da a David un atajo de un toque a esa pantalla de Ajustes. */
+    private fun enterBatterySave(c: Context, pct: Int) {
+        battSaveOn = true
+        try { window.attributes = window.attributes.apply { screenBrightness = 0.12f } } catch (_: Exception) {}
+        try { web.evaluateJavascript("window.__battSave=true;window.__stopParallax&&window.__stopParallax()", null) } catch (_: Exception) {}
+        Toast.makeText(c, "Batería al $pct%: bajo el brillo de Jarvis y pauso animaciones", Toast.LENGTH_LONG).show()
+        if (resumedNow) speak("Batería al $pct por ciento. Bajé el brillo de Jarvis y pausé animaciones para ahorrar. Toca el aviso para abrir el ahorro de batería de Android")
+        try {
+            val nmg = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nmg.createNotificationChannel(android.app.NotificationChannel("jarvis", "Avisos de Jarvis", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+            val settingsIntent = Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val pi = android.app.PendingIntent.getActivity(this, 8, settingsIntent, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            if (Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED)
+                nmg.notify(8, android.app.Notification.Builder(c, "jarvis").setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
+                    .setContentTitle("Modo batería baja activado")
+                    .setContentText("Toca para abrir el ahorro de batería de Android")
+                    .setContentIntent(pi).setAutoCancel(true).build())
+        } catch (_: Exception) {}
+    }
+
+    /** Sale del modo batería baja: devuelve el brillo al automático y reactiva la animación. */
+    private fun exitBatterySave() {
+        battSaveOn = false
+        try { window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } } catch (_: Exception) {}
+        try { web.evaluateJavascript("window.__battSave=false;window.__startParallax&&window.__startParallax()", null) } catch (_: Exception) {}
     }
 
 
