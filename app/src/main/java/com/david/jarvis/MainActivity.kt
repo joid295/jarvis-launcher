@@ -272,6 +272,11 @@ class MainActivity : Activity() {
 
     private fun bp() = getSharedPreferences("brain", MODE_PRIVATE)
 
+    /** Namida es la única app de música de David; el play de Panel 2 y la cadena "gym" le
+     *  hablan siempre a ella directamente (no a "lo último que sonó", que podía terminar
+     *  siendo TikTok o YouTube si tenían su propia sesión de medios activa). */
+    private val NAMIDA_PKG = "com.msob7y.namida"
+
     /** Modo enfoque: No molestar solo alarmas + volumen 0; al terminar se restaura lo anterior. */
     private fun setFocus(on: Boolean): String {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -362,11 +367,12 @@ class MainActivity : Activity() {
         } catch (_: Exception) { false }
     }
 
-    /** Intenta retomar la última app de música conocida (ej. Namida): primero con el botón de
-     *  medios directo -sin abrirla-, y si esa app no lo soporta, como último recurso la abre.
+    /** Intenta retomar Namida: primero con el botón de medios directo -sin abrirla-, y si
+     *  por lo que sea no responde, como último recurso la abre. Apunta siempre a Namida
+     *  (NAMIDA_PKG), nunca a "lo último que sonó" -eso podía ser TikTok o YouTube-.
      *  Usado por el botón de play de Panel 2 y por la cadena "gym". */
     private fun resumeKnownMusic(): String {
-        val pkg = bp().getString("lastMediaPkg", null) ?: return "none"
+        val pkg = NAMIDA_PKG
         if (sendMediaButtonTo(pkg)) return "ok"
         val i = packageManager.getLaunchIntentForPackage(pkg)
         if (i != null) {
@@ -1530,16 +1536,15 @@ class MainActivity : Activity() {
             // el estado real de aleatorio/repetir de la app de música. Se deja en false/0 para
             // ser honesto: el botón en pantalla avisa de esta limitación en vez de fingir que funciona.
             o.put("shuffle", false); o.put("repeat", 0)
-            try { bp().edit().putString("lastMediaPkg", c.packageName).apply() } catch (_: Exception) {}
             return o.toString()
         }
 
         // Para que David pueda, con un toque, sacar a su app de música de la optimización de
         // batería de su Honor sin tener que buscarla en Ajustes: abre la pantalla de la app
-        // (la que sonó más recientemente si ahora mismo no hay nada activo).
+        // (la que esté sonando ahora mismo, o Namida si no hay nada activo).
         @JavascriptInterface
         fun mediaAppSettings(): Boolean {
-            val pkg = activeMedia()?.packageName ?: bp().getString("lastMediaPkg", null) ?: return false
+            val pkg = activeMedia()?.packageName ?: NAMIDA_PKG
             return try {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true
