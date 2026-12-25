@@ -63,6 +63,12 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 
 /* holograma */
 #bgl{position:absolute;left:0;top:0;width:1080px;height:2400px;background:url(fondo.webp) 0 0/1080px 2400px no-repeat;will-change:translate}
+/* capa gemela, solo para el brillo que respira: al fundirse en "screen" sobre sí misma, el
+   negro del resto del fondo no cambia y solo el remolino dorado -que ya es brillante- se
+   intensifica y se atenúa. No recorta ni reconstruye la imagen -eso se intentó y la unión se
+   notaba-, solo hace que lo que ya brilla, respire. Barato: solo opacidad, en el compositor. */
+#bglGlow{position:absolute;left:0;top:0;width:1080px;height:2400px;background:url(fondo.webp) 0 0/1080px 2400px no-repeat;mix-blend-mode:screen;animation:bglBreathe 6s ease-in-out infinite}
+@keyframes bglBreathe{0%,100%{opacity:0}50%{opacity:.55}}
 .layer{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;will-change:translate,transform;animation:fl var(--d,8s) ease-in-out var(--dl,0s) infinite}
 .layer>*{pointer-events:auto}
 @keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
@@ -186,7 +192,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
 #player .pk div{width:200px;height:110px;display:flex;align-items:center;justify-content:center;font-size:54px;color:#A7E3F0;border:2px solid #2C8CA5;background:rgba(40,130,155,.18);clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}#player .pk div:active{background:rgba(255,176,32,.35)}#player .pk div.big{color:#FFD27A;border-color:#C98A1A;background:rgba(255,176,32,.16)}
 </style></head><body>
 <div id="stage">
- <div id="bgl"></div>
+ <div id="bgl"><div id="bglGlow"></div></div>
  <div class="lift"></div><div class="holo"></div>
  <div class="abs top" id="topbar"><i></i><span id="date">LUNES · 21 DICIEMBRE</span><i></i></div>
  <div class="abs sub" id="status"><b>◆</b> …</div>
