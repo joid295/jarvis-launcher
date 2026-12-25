@@ -1690,6 +1690,36 @@ class MainActivity : Activity() {
             }
         }
 
+        /** Un solo diálogo con los 3 campos del agua a la vez (vasos/día, hora inicio, hora fin),
+         *  en vez de 3 preguntas seguidas. */
+        @JavascriptInterface
+        fun askWater(target: String, startH: String, endH: String) {
+            runOnUiThread {
+                val ctx = this@MainActivity
+                val pad = (18 * resources.displayMetrics.density).toInt()
+                val padSm = (4 * resources.displayMetrics.density).toInt()
+                val ll = android.widget.LinearLayout(ctx)
+                ll.orientation = android.widget.LinearLayout.VERTICAL
+                ll.setPadding(pad, padSm, pad, 0)
+                fun field(label: String, value: String): android.widget.EditText {
+                    val tv = android.widget.TextView(ctx); tv.text = label; tv.setPadding(0, pad, 0, padSm)
+                    ll.addView(tv)
+                    val et = android.widget.EditText(ctx); et.setText(value); et.setSelectAllOnFocus(true); et.setSingleLine(true)
+                    et.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                    ll.addView(et)
+                    return et
+                }
+                val eTarget = field("Vasos de agua al día", target)
+                val eStart = field("Empezar a recordarme a las (0-23)", startH)
+                val eEnd = field("Dejar de recordarme a las (0-23)", endH)
+                android.app.AlertDialog.Builder(ctx).setTitle("Recordatorio de agua").setView(ll)
+                    .setPositiveButton("Guardar") { _, _ ->
+                        js("window.onAskWater&&onAskWater(${q(eTarget.text.toString().trim())},${q(eStart.text.toString().trim())},${q(eEnd.text.toString().trim())})")
+                    }
+                    .setNegativeButton("Cancelar", null).show()
+            }
+        }
+
         /** Manda un play/pause de botón de medios directo a [pkg], sin abrirla. Solo funciona si
          *  esa app declaró su propio receptor para MEDIA_BUTTON (ej. Namida, por su librería
          *  audio_service) -no todas lo hacen-; si no existe tal receptor, no manda nada y avisa. */
