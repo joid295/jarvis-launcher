@@ -333,8 +333,8 @@ class MainActivity : Activity() {
             "gym" -> {
                 am.ringerMode = AudioManager.RINGER_MODE_NORMAL
                 if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-                web.postDelayed({ openUrl("https://music.youtube.com", "com.brave.browser") }, 2200)
-                "Gimnasio: solo llamadas importantes y abro tu música. La racha cuenta sola con tu app de gimnasio"
+                web.postDelayed({ resumeKnownMusic() }, 2200)
+                "Gimnasio: solo llamadas importantes y retomo tu música. La racha cuenta sola con tu app de gimnasio"
             }
             "salgo" -> {
                 am.ringerMode = AudioManager.RINGER_MODE_NORMAL
@@ -344,6 +344,35 @@ class MainActivity : Activity() {
             }
             else -> ""
         }
+    }
+
+    /** Manda un play/pause de botón de medios directo a [pkg], sin abrirla. Solo funciona si
+     *  esa app declaró su propio receptor para MEDIA_BUTTON (ej. Namida, por su librería
+     *  audio_service) -no todas lo hacen-; si no existe tal receptor, no manda nada y avisa. */
+    private fun sendMediaButtonTo(pkg: String): Boolean {
+        return try {
+            val probe = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+            if (packageManager.queryBroadcastReceivers(probe, 0).isEmpty()) return false
+            val kc = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+                .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, kc)))
+            sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+                .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, kc)))
+            true
+        } catch (_: Exception) { false }
+    }
+
+    /** Intenta retomar la última app de música conocida (ej. Namida): primero con el botón de
+     *  medios directo -sin abrirla-, y si esa app no lo soporta, como último recurso la abre.
+     *  Usado por el botón de play de Panel 2 y por la cadena "gym". */
+    private fun resumeKnownMusic(): String {
+        val pkg = bp().getString("lastMediaPkg", null) ?: return "none"
+        if (sendMediaButtonTo(pkg)) return "ok"
+        val i = packageManager.getLaunchIntentForPackage(pkg)
+        if (i != null) {
+            try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return "opened" } catch (_: Exception) {}
+        }
+        return "none"
     }
 
     // ---- recordatorios por voz ----
@@ -1720,30 +1749,9 @@ class MainActivity : Activity() {
             }
         }
 
-        /** Manda un play/pause de botón de medios directo a [pkg], sin abrirla. Solo funciona si
-         *  esa app declaró su propio receptor para MEDIA_BUTTON (ej. Namida, por su librería
-         *  audio_service) -no todas lo hacen-; si no existe tal receptor, no manda nada y avisa. */
-        private fun sendMediaButtonTo(pkg: String): Boolean {
-            return try {
-                val probe = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
-                if (packageManager.queryBroadcastReceivers(probe, 0).isEmpty()) return false
-                val kc = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-                sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
-                    .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, kc)))
-                sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
-                    .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, kc)))
-                true
-            } catch (_: Exception) { false }
-        }
-
         // "Play siempre listo": si ya hay una app de música con sesión activa, la controla
-        // directo (pausa/reanuda). Si NO hay ninguna (el teléfono recién se reinició, o la app
-        // de música cerró su sesión), primero intenta el botón de medios directo -funciona sin
-        // abrir la app, pero solo en apps que tengan su propio receptor para esto, como Namida-.
-        // Si esa app no lo tiene, Android no deja que ningún launcher reanude algo que no
-        // existe, así que como último recurso abre la última app que sonó para que arranque
-        // desde ahí. Devuelve el resultado para que la pantalla avise qué pasó, en vez de
-        // quedarse callada.
+        // directo (pausa/reanuda). Si NO hay ninguna, delega en resumeKnownMusic() (ver más
+        // abajo, junto a chain()) para intentar el botón de medios directo o abrir la app.
         @JavascriptInterface
         fun mediaToggle(): String {
             val c = activeMedia()
@@ -1752,15 +1760,7 @@ class MainActivity : Activity() {
                 else c.transportControls.play()
                 return "ok"
             }
-            val pkg = bp().getString("lastMediaPkg", null)
-            if (pkg != null) {
-                if (sendMediaButtonTo(pkg)) return "ok"
-                val i = packageManager.getLaunchIntentForPackage(pkg)
-                if (i != null) {
-                    try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return "opened" } catch (_: Exception) {}
-                }
-            }
-            return "none"
+            return resumeKnownMusic()
         }
 
         @JavascriptInterface
