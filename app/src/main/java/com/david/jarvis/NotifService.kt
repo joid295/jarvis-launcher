@@ -18,6 +18,16 @@ class NotifService : NotificationListenerService() {
                 }.groupingBy { it.packageName }.eachCount()
             } catch (e: Exception) { emptyMap() }
         }
+
+        /** Hace cuánto llegó el aviso más reciente de cada app (solo la hora, nunca el contenido). */
+        fun lastTimeByPkg(): Map<String, Long> {
+            val s = inst ?: return emptyMap()
+            return try {
+                s.activeNotifications.filter { n: StatusBarNotification ->
+                    !n.isOngoing && n.packageName != s.packageName && (n.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0
+                }.groupBy { it.packageName }.mapValues { (_, list) -> list.maxOf { it.postTime } }
+            } catch (e: Exception) { emptyMap() }
+        }
         private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
         private fun replyAction(n: android.app.Notification) = n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
 

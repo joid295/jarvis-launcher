@@ -1393,9 +1393,12 @@ class MainActivity : Activity() {
             if (perm) {
                 // solo cuántos avisos hay por app, nunca su contenido
                 val arr = JSONArray()
+                val lastTimes = NotifService.lastTimeByPkg()
                 NotifService.byPkg().entries.sortedByDescending { it.value }.take(4).forEach { (pkg, n) ->
                     val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
-                    arr.put(JSONObject().put("app", label).put("n", n))
+                    val it2 = JSONObject().put("app", label).put("n", n)
+                    lastTimes[pkg]?.let { it2.put("lastMs", it) }
+                    arr.put(it2)
                 }
                 o.put("byApp", arr)
             }
@@ -1774,6 +1777,7 @@ class MainActivity : Activity() {
                 )
                 var today = 0
                 var first: JSONObject? = null
+                val list = JSONArray()
                 cur?.use {
                     while (it.moveToNext()) {
                         val allDay = it.getInt(3) == 1
@@ -1789,13 +1793,14 @@ class MainActivity : Activity() {
                             if (end < now) continue
                         }
                         if (begin <= endOfToday) today++
-                        if (first == null) {
-                            first = JSONObject().put("title", it.getString(0) ?: "").put("begin", begin).put("allDay", allDay)
-                        }
+                        val ev = JSONObject().put("title", it.getString(0) ?: "").put("begin", begin).put("allDay", allDay)
+                        if (first == null) first = ev
+                        if (list.length() < 10) list.put(ev)
                     }
                 }
                 o.put("today", today)
                 if (first != null) o.put("event", first)
+                o.put("events", list)
             } catch (e: Exception) { o.put("error", e.message ?: "error") }
             return o.toString()
         }
