@@ -881,7 +881,7 @@ class MainActivity : Activity() {
     /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
     private fun runCommand(raw: String): String {
         val t0n = norm(raw).replace(Regex("[,.;!?¡¿]"), " ").replace(Regex("\\s+"), " ").trim()
-            .let { z -> var r = z; repeat(3) { r = r.replace(Regex("^(hola |buenas |buenos dias |oye |hey |ey |ok |okay |bueno |pues |entonces |ahora |jarvis |por favor |porfa |me podrias |podrias |puedes |podemos |quiero que |necesito que |me gustaria que |haz que |hazme el favor de |dime |ya )"), "") }; r.replace(Regex("( por favor| porfa| jarvis| gracias)$"), "").trim() }
+            .let { z -> var r = z; repeat(3) { r = r.replace(Regex("^(hola |oye |hey |ey |ok |okay |bueno |pues |entonces |ahora |jarvis |por favor |porfa |me podrias |podrias |puedes |podemos |quiero que |necesito que |me gustaria que |haz que |hazme el favor de |dime |ya )"), "") }; r.replace(Regex("( por favor| porfa| jarvis| gracias)$"), "").trim() }
         val t = if (Regex("temporizador|alarma|volumen|brillo|recuerda|recordame|avisame|minuto|segundo|hora").containsMatchIn(t0n)) wnum(t0n) else t0n
         fun has(vararg k: String) = k.any { t.contains(it) }
         val off = has("desactiva", "apaga", "quita", "cancela")
@@ -913,9 +913,9 @@ class MainActivity : Activity() {
             }
             has("permisos") && has("revisa", "muestra", "pide", "abre", "faltan", "necesitas") -> { getSharedPreferences("act", MODE_PRIVATE).edit().remove("permsDismiss").apply(); runOnUiThread { showPerms() }; "Te muestro los permisos" }
             has("olvida este wifi", "olvida esta red") -> { val sd = wifiSsid(); if (sd == null) "No veo un wifi conectado" else { val m = JSONObject(bp().getString("wifis", "{}") ?: "{}"); m.remove(sd); bp().edit().putString("wifis", m.toString()).apply(); "Olvidé «$sd»" } }
-            has("voy a estudiar", "a estudiar", "modo estudio") -> chain("estudiar")
-            has("voy al gym", "voy al gimnasio", "vamos al gym", "hora del gym") -> chain("gym")
-            Regex("^(salgo|ya salgo|voy a salir|ya me voy|me voy)$").containsMatchIn(t) -> chain("salgo")
+            has("voy a estudiar", "a estudiar", "modo estudio", "me voy a estudiar", "voy a ponerme a estudiar", "ponme a estudiar", "toca estudiar", "hora de estudiar", "ponme en modo estudio") -> chain("estudiar")
+            has("voy al gym", "voy al gimnasio", "vamos al gym", "hora del gym", "voy a salir al gym", "voy a salir al gimnasio", "ya voy al gym", "ya voy al gimnasio", "salgo al gym", "salgo al gimnasio", "voy a entrenar", "hora de entrenar", "toca gym", "toca entrenar") -> chain("gym")
+            Regex("^(salgo|ya salgo|salgo ya|voy a salir|ya me voy|me voy|me retiro|ya me retiro|voy saliendo|ya sali)$").containsMatchIn(t) -> chain("salgo")
             Regex("^(buenos dias|buenas tardes|buenas|resumen|dame el resumen|resumen del dia|que hay para hoy)( jarvis)?$").containsMatchIn(t) || Regex("^(buenos dias|buenas)\\b").containsMatchIn(t) && t.split(" ").size <= 4 && !has("noches") -> {
                 if (Actions.isNight(this) && has("buenos dias", "buenas")) Actions.dia(this)
                 daySummary()
@@ -1075,12 +1075,14 @@ class MainActivity : Activity() {
                 val name = t.replace(Regex("^(abre|abrir|abri|ejecuta|inicia|lanza)\\s+(la\\s+|el\\s+|mi\\s+)?(app\\s+|aplicacion\\s+)?"), "").trim()
                 val list = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .map { Pair(norm(it.loadLabel(packageManager).toString()), it.activityInfo.packageName) }
+                    .filter { it.second != packageName }
                 val hit = list.firstOrNull { it.first == name } ?: list.filter { it.first.contains(name) || name.contains(it.first) }.minByOrNull { it.first.length }
                 if (name.isEmpty() || hit == null) "No encontré «$name»" else { launchPkg(hit.second); "Abriendo " + name }
             }
             else -> {
                 val list = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .map { Pair(norm(it.loadLabel(packageManager).toString()), it.activityInfo.packageName) }
+                    .filter { it.second != packageName }
                 val hit = list.filter { it.first.length >= 4 && (" $t ").contains(" ${it.first} ") }.maxByOrNull { it.first.length }
                     ?: list.filter { it.first.length >= 5 && t.split(" ").any { w -> w.length >= 4 && (it.first.startsWith(w) || w.startsWith(it.first)) } }.minByOrNull { it.first.length }
                 if (hit != null) { launchPkg(hit.second); "Abriendo " + hit.first }
