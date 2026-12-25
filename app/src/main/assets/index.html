@@ -446,7 +446,12 @@ document.getElementById('dx').onclick=closeDrawer;
 window.onBack=()=>{if(window.__closeOverlays&&window.__closeOverlays())return;if(drawer.classList.contains('open'))closeDrawer()};
 window.onHome=()=>{closeDrawer()};
 // deslizar hacia arriba para abrir el cajón; hacia abajo desde arriba del cajón para cerrarlo
-(function(){let y0=null,x0=null;stage.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;x0=e.touches[0].clientX},{passive:true});stage.addEventListener('touchend',e=>{if(y0===null)return;const dy=e.changedTouches[0].clientY-y0,dx=e.changedTouches[0].clientX-x0;y0=null;if(dy<-170&&Math.abs(dx)<Math.abs(dy)*.6)openDrawer();else if(dx<-140&&Math.abs(dy)<Math.abs(dx)*.6&&window.openP2)openP2()},{passive:true});
+(function(){let y0=null,x0=null;stage.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;x0=e.touches[0].clientX},{passive:true});stage.addEventListener('touchend',e=>{if(y0===null)return;const dy=e.changedTouches[0].clientY-y0,dx=e.changedTouches[0].clientX-x0;y0=null;
+  // si el cajón o el panel 2 ya están abiertos, un swipe adentro (ej. scrollear o usar el rail alfabético)
+  // no debe reinterpretarse como "abrir cajón"/"abrir panel 2" otra vez -antes reconstruía el grid o
+  // reabría el panel a mitad de un gesto normal, lo que se sentía como un glitch-;
+  if(drawer.classList.contains('open')||(window.__page2&&window.__page2.classList.contains('open')))return;
+  if(dy<-170&&Math.abs(dx)<Math.abs(dy)*.6)openDrawer();else if(dx<-140&&Math.abs(dy)<Math.abs(dx)*.6&&window.openP2)openP2()},{passive:true});
  let gy=null;grid.addEventListener('touchstart',e=>{gy=e.touches[0].clientY},{passive:true});grid.addEventListener('touchend',e=>{if(gy!==null&&grid.scrollTop<=0&&e.changedTouches[0].clientY-gy>240)closeDrawer();gy=null},{passive:true})})();
 
 document.getElementById('btorch').addEventListener('click',()=>{const on=call('torch');document.getElementById('btorch').classList.toggle('on',on===true||on==='true')});
@@ -514,7 +519,7 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
 
 /* ===== panel 2 ===== */
 (function(){
- const st=document.getElementById('stage'),p=document.createElement('div');p.id='page2';
+ const st=document.getElementById('stage'),p=document.createElement('div');p.id='page2';window.__page2=p;
  const $=id=>document.getElementById(id),T=m=>{try{Jarvis.toast(m)}catch(_){}};
  const TL='#2C8CA5',AM='#FFB020',AL='#FFD27A',CY='#5CC8E0';
  function ringTick(svgId,pc,r,stroke,col){const svg=$(svgId);if(!svg)return;const vb=svg.viewBox.baseVal;const cx=vb.width/2,cy=vb.height/2;const N=40,lit=Math.round(N*Math.max(0,Math.min(1,pc||0)));let h='';
