@@ -880,7 +880,8 @@ class MainActivity : Activity() {
 
     /** Órdenes locales (sin internet de por medio). Devuelve lo que Jarvis responde. */
     private fun runCommand(raw: String): String {
-        val t0n = norm(raw).let { z -> var r = z; repeat(3) { r = r.replace(Regex("^(oye |hey |ey |ok |okay |bueno |pues |entonces |ahora |jarvis |por favor |porfa |me podrias |podrias |puedes |podemos |quiero que |necesito que |me gustaria que |haz que |hazme el favor de |dime |ya )"), "") }; r.replace(Regex("( por favor| porfa| jarvis| gracias)$"), "").trim() }
+        val t0n = norm(raw).replace(Regex("[,.;!?¡¿]"), " ").replace(Regex("\\s+"), " ").trim()
+            .let { z -> var r = z; repeat(3) { r = r.replace(Regex("^(hola |buenas |buenos dias |oye |hey |ey |ok |okay |bueno |pues |entonces |ahora |jarvis |por favor |porfa |me podrias |podrias |puedes |podemos |quiero que |necesito que |me gustaria que |haz que |hazme el favor de |dime |ya )"), "") }; r.replace(Regex("( por favor| porfa| jarvis| gracias)$"), "").trim() }
         val t = if (Regex("temporizador|alarma|volumen|brillo|recuerda|recordame|avisame|minuto|segundo|hora").containsMatchIn(t0n)) wnum(t0n) else t0n
         fun has(vararg k: String) = k.any { t.contains(it) }
         val off = has("desactiva", "apaga", "quita", "cancela")
@@ -1743,7 +1744,8 @@ class MainActivity : Activity() {
                     ll.addView(et)
                     return et
                 }
-                val eTarget = field("Vasos de agua al día", target)
+                val eTarget = field("Meta de agua al día (litros)", target)
+                eTarget.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                 val eStart = field("Empezar a recordarme a las (0-23)", startH)
                 val eEnd = field("Dejar de recordarme a las (0-23)", endH)
                 android.app.AlertDialog.Builder(ctx).setTitle("Recordatorio de agua").setView(ll)

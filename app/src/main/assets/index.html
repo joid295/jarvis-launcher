@@ -372,13 +372,19 @@ function renderWater(){let w={};try{w=JSON.parse(call('waterStatus')||'{}')}catc
  v.textContent=w.on?(count+' / '+target):'CONFIGURAR';
  v.style.fontSize=w.on?'46px':'24px'}
 document.getElementById('evIcon').addEventListener('click',e=>{e.stopPropagation();call('waterAdd',1);renderWater();try{Jarvis.toast('+1 vaso')}catch(_){}});
+// Un vaso se asume de 250ml (1/4 de litro): la meta se pide y se muestra en litros, pero
+// por dentro (conteo del día a día, notificación) sigue siendo en vasos, sin tocar esa parte.
+const ML_POR_VASO=250;
 function waterAskFlow(){let w={};try{w=JSON.parse(call('waterStatus')||'{}')}catch(e){}
- call('askWater',String(w.target||8),String(w.startH!=null?w.startH:8),String(w.endH!=null?w.endH:21))}
+ const litros=((w.target||8)*ML_POR_VASO/1000);
+ call('askWater',String(Math.round(litros*10)/10),String(w.startH!=null?w.startH:8),String(w.endH!=null?w.endH:21))}
 window.onAskWater=(target,startH,endH)=>{const tt=m=>{try{Jarvis.toast(m)}catch(_){}};
- const t=Math.max(1,Math.min(20,parseInt(target)||8)),s=Math.max(0,Math.min(23,parseInt(startH)||8));let e=Math.max(s+1,Math.min(24,parseInt(endH)||21));
+ const litros=Math.max(0.25,Math.min(10,parseFloat(target)||3));
+ const t=Math.max(1,Math.min(20,Math.round(litros*1000/ML_POR_VASO)));
+ const s=Math.max(0,Math.min(23,parseInt(startH)||8));let e=Math.max(s+1,Math.min(24,parseInt(endH)||21));
  const r=call('waterConfig',t,s,e);
  if(r==='perm'){tt('Falta el permiso de alarmas exactas, ábrelo y vuelve a intentar');call('waterRequestPerm')}
- else tt('Listo: '+t+' vasos entre las '+s+' y las '+e);
+ else tt('Listo: '+(Math.round(litros*10)/10)+' litros ('+t+' vasos) entre las '+s+' y las '+e);
  renderWater()};
 (function(){const k=document.getElementById('evk'),v=document.getElementById('evv');let tm=null;
  [k,v].forEach(el=>el.addEventListener('pointerdown',e=>{e.stopPropagation();tm=setTimeout(()=>{if(navigator.vibrate)navigator.vibrate(40);waterAskFlow()},700)}));
