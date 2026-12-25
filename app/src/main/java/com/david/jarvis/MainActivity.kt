@@ -1687,11 +1687,29 @@ class MainActivity : Activity() {
             }
         }
 
+        // "Play siempre listo": si ya hay una app de música con sesión activa, la controla
+        // directo (pausa/reanuda). Si NO hay ninguna (el teléfono recién se reinició, o la app
+        // de música cerró su sesión), Android no le permite a un launcher reanudar algo que no
+        // existe -ninguna app de terceros puede hacerlo-, así que en vez de un botón muerto,
+        // Jarvis abre la última app de música que sonó para que arranque desde ahí (muchas
+        // retoman solas la última canción al abrir). Devuelve el resultado para que la pantalla
+        // avise qué pasó, en vez de quedarse callada.
         @JavascriptInterface
-        fun mediaToggle() {
-            val c = activeMedia() ?: return
-            if (c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) c.transportControls.pause()
-            else c.transportControls.play()
+        fun mediaToggle(): String {
+            val c = activeMedia()
+            if (c != null) {
+                if (c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) c.transportControls.pause()
+                else c.transportControls.play()
+                return "ok"
+            }
+            val pkg = bp().getString("lastMediaPkg", null)
+            if (pkg != null) {
+                val i = packageManager.getLaunchIntentForPackage(pkg)
+                if (i != null) {
+                    try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return "opened" } catch (_: Exception) {}
+                }
+            }
+            return "none"
         }
 
         @JavascriptInterface
@@ -1809,6 +1827,24 @@ class MainActivity : Activity() {
         fun requestCalendar() {
             runOnUiThread { requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), 1) }
         }
+
+        // ---- recordatorio de agua (configurable: cuántos vasos, entre qué horas) ----
+        @JavascriptInterface
+        fun waterStatus(): String = Actions.waterStatus(this@MainActivity)
+
+        @JavascriptInterface
+        fun waterAdd(delta: Int) { Actions.waterAdd(this@MainActivity, delta) }
+
+        /** Devuelve "ok" si quedó programado, o "perm" si falta el permiso de alarma exacta. */
+        @JavascriptInterface
+        fun waterConfig(target: Int, startH: Int, endH: Int): String =
+            if (Actions.waterConfig(this@MainActivity, target, startH, endH)) "ok" else "perm"
+
+        @JavascriptInterface
+        fun waterOff() { Actions.waterOff(this@MainActivity) }
+
+        @JavascriptInterface
+        fun waterRequestPerm() { runOnUiThread { Actions.openPermission(this@MainActivity, "alarm") } }
 
         @JavascriptInterface
         fun usageOk(): Boolean {

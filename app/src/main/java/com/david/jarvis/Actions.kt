@@ -87,6 +87,81 @@ object Actions {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         am.cancel(pi(c, 23, NocheReceiver::class.java)); am.cancel(pi(c, 6, DiaReceiver::class.java)); am.cancel(pi(c, 2330, LateReceiver::class.java))
     }
+
+    // ---- recordatorio de agua: cuántos vasos, entre qué horas, repartidos a lo largo del día ----
+    fun waterOn(c: Context) = prefs(c).getBoolean("waterOn", false)
+
+    private fun waterRollDay(p: android.content.SharedPreferences) {
+        val today = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        if (p.getString("waterDate", "") != today) p.edit().putString("waterDate", today).putInt("waterCount", 0).apply()
+    }
+
+    fun waterStatus(c: Context): String {
+        val p = prefs(c); waterRollDay(p)
+        return org.json.JSONObject()
+            .put("on", p.getBoolean("waterOn", false))
+            .put("target", p.getInt("waterTarget", 8))
+            .put("count", p.getInt("waterCount", 0))
+            .put("startH", p.getInt("waterStartH", 8))
+            .put("endH", p.getInt("waterEndH", 21))
+            .toString()
+    }
+
+    fun waterAdd(c: Context, delta: Int) {
+        val p = prefs(c); waterRollDay(p)
+        val cur = p.getInt("waterCount", 0)
+        p.edit().putInt("waterCount", (cur + delta).coerceIn(0, 99)).apply()
+    }
+
+    private fun waterPi(c: Context) = PendingIntent.getBroadcast(
+        c, 7781, Intent(c, WaterReceiver::class.java).setPackage(c.packageName),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** Reparte los recordatorios a lo largo de la ventana [startH,endH): un aviso cada
+     *  (duración de la ventana) / (vasos que faltan), entre 30 y 180 minutos. Si ya se cumplió
+     *  la hora de fin de hoy, o la meta de hoy, salta directo a mañana a la hora de inicio. */
+    private fun nextWaterFire(c: Context): Long {
+        val p = prefs(c)
+        val target = p.getInt("waterTarget", 8).coerceAtLeast(1)
+        val startH = p.getInt("waterStartH", 8).coerceIn(0, 23)
+        val endH = p.getInt("waterEndH", 21).coerceIn(startH + 1, 24)
+        val windowMin = (endH - startH) * 60
+        val intervalMin = (windowMin / target).coerceIn(30, 180)
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.MINUTE, intervalMin)
+        if (cal.get(Calendar.HOUR_OF_DAY) < startH || cal.get(Calendar.HOUR_OF_DAY) >= endH) {
+            if (cal.get(Calendar.HOUR_OF_DAY) >= endH) cal.add(Calendar.DAY_OF_YEAR, 1)
+            cal.set(Calendar.HOUR_OF_DAY, startH); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0)
+        }
+        return cal.timeInMillis
+    }
+
+    fun scheduleWater(c: Context): Boolean {
+        val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (!am.canScheduleExactAlarms()) return false
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextWaterFire(c), waterPi(c))
+        return true
+    }
+
+    fun cancelWater(c: Context) {
+        (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(waterPi(c))
+    }
+
+    /** true si pudo programarlo (permiso de alarma exacta concedido), false si falta el permiso. */
+    fun waterConfig(c: Context, target: Int, startH: Int, endH: Int): Boolean {
+        prefs(c).edit()
+            .putInt("waterTarget", target.coerceIn(1, 20))
+            .putInt("waterStartH", startH.coerceIn(0, 23))
+            .putInt("waterEndH", endH.coerceIn(1, 24))
+            .putBoolean("waterOn", true)
+            .apply()
+        return scheduleWater(c)
+    }
+
+    fun waterOff(c: Context) {
+        prefs(c).edit().putBoolean("waterOn", false).apply()
+        cancelWater(c)
+    }
 }
 
 class NocheReceiver : BroadcastReceiver() {
@@ -104,6 +179,33 @@ class DiaReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (Actions.autoOn(c)) Actions.schedule(c)
+        if (Actions.waterOn(c)) Actions.scheduleWater(c)
+    }
+}
+
+/** Recordatorio de tomar agua, repartido dentro de la ventana de horas que David configuró.
+ *  No avisa si ya cumplió su meta de hoy, y siempre se reprograma el siguiente aviso a sí mismo. */
+class WaterReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        if (!Actions.waterOn(c)) return
+        try {
+            val st = org.json.JSONObject(Actions.waterStatus(c))
+            val count = st.getInt("count"); val target = st.getInt("target")
+            if (count < target) {
+                val canNotify = android.os.Build.VERSION.SDK_INT < 33 ||
+                    c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (canNotify) {
+                    val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    nm.createNotificationChannel(android.app.NotificationChannel("jarvis", "Avisos de Jarvis", NotificationManager.IMPORTANCE_DEFAULT))
+                    nm.notify(4821, android.app.Notification.Builder(c, "jarvis")
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("Hora de tomar agua 💧")
+                        .setContentText("Llevas $count de $target vasos hoy")
+                        .setAutoCancel(true).build())
+                }
+            }
+        } catch (_: Exception) {}
+        Actions.scheduleWater(c)
     }
 }
 

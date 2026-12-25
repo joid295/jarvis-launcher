@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;background:#03080c;overflow:hidden;font-family:
  <div class="lead" style="right:334px;top:412px;width:150px;transform:scaleX(-1)"></div>
  <div class="tag l1" style="left:44px;top:1030px"><span class="k">LIBRE</span><span class="v" id="free">--<em>GB</em></span><span class="ico" style="right:22px"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#5CC8E0" stroke-width="2.4" stroke-linecap="round"><ellipse cx="20" cy="10" rx="13" ry="5"/><path d="M7 10v10c0 3 6 5 13 5s13-2 13-5V10M7 20v10c0 3 6 5 13 5s13-2 13-5V20"/></svg></span></div>
  <div class="lead" style="left:334px;top:1082px;width:110px"></div>
- <div class="tag l2" id="evtag" style="right:44px;top:1030px;text-align:right"><span class="k" style="color:#C9A55A" id="evk">SIN REPRODUCCIÓN</span><span class="v" id="evv" style="font-size:28px;max-width:230px;overflow:hidden;text-overflow:ellipsis;display:block">--</span><span class="ico" id="evIcon" style="left:22px;cursor:pointer"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#FFB020" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="20" r="17"/><path id="evIconPath" d="M16 13l12 7-12 7V13z" fill="#FFB020"/></svg></span></div>
+ <div class="tag l2" id="evtag" style="right:44px;top:1030px;text-align:right"><span class="k" style="color:#C9A55A;cursor:pointer" id="evk">AGUA HOY</span><span class="v" id="evv" style="font-size:28px;max-width:230px;overflow:hidden;text-overflow:ellipsis;display:block;cursor:pointer">0 / 8</span><span class="ico" id="evIcon" style="left:22px;cursor:pointer"><svg viewBox="0 0 40 40" width="46" height="46" fill="none" stroke="#5CC8E0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path id="evIconPath" d="M20 6C20 6 9 19.5 9 27a11 11 0 0 0 22 0C31 19.5 20 6 20 6Z" fill="#5CC8E0" fill-opacity=".28"/></svg></span></div>
  <div class="lead" style="right:334px;top:1082px;width:110px;transform:scaleX(-1);background:linear-gradient(90deg,#FFB020,transparent)"></div>
 
  <div class="abs" id="clock">00:00</div>
@@ -243,7 +243,7 @@ const mock={info:()=>JSON.stringify({storageTotal:512*GB*0.93,storageFree:422*GB
  nextEvent:()=>JSON.stringify({perm:true,today:1,event:{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false},events:[{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false},{title:'Entrega maqueta Morfología Dental',begin:Date.now()+2*86400e3,allDay:false},{title:'Christmas Eve',begin:Date.now()+3*86400e3,allDay:true}]}),
  notifs:()=>JSON.stringify({perm:true,count:3,byApp:[{app:'WhatsApp',n:2,lastMs:Date.now()-4*60000},{app:'Gmail',n:1,lastMs:Date.now()-22*60000}]}),
  apps:()=>JSON.stringify(['Calculadora','Calendario','Cámara','Chrome','Claude','Contactos','Galería','Mensajes','Reloj','Teléfono','TikTok','WhatsApp','YouTube Music'].map(n=>({name:n,pkg:'x.'+n}))),
- icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},usageWeek:()=>'[0,35,0,0,0,0,0]',usageOk:()=>true,requestUsage:()=>{},listen:()=>{setTimeout(()=>{onListen();setInterval(()=>onMic(Math.random()*10),90);setTimeout(()=>onHeard('modo noche',true,'Modo noche activado'),2500)},300)},stopListen:()=>{},badges:()=>'{}',dockPkg:()=>'',mediaFull:()=>JSON.stringify({active:true,title:'Prueba',artist:'Artista',playing:true,pos:42000,dur:180000}),mediaArt:()=>'',mediaCmd:()=>{},focusState:()=>JSON.stringify({on:false,since:0}),focus:()=>'Enfoque activado',ideas:()=>JSON.stringify([{t:'App de canto con rango vocal',at:Date.now()},{t:'Comprar filamento PLA',at:Date.now()-86400000}]),addIdea:()=>{},delIdea:()=>{},ask:()=>{},noche:()=>'ok',dia:()=>'ok',isNight:()=>false,lastCrash:()=>'',clearCrash:()=>{},logJs:()=>{},nocheAuto:()=>'on',nocheAutoState:()=>false,homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},mediaAppSettings:()=>false,mediaVolume:()=>JSON.stringify({cur:7,max:15}),mediaSetVolume:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:true,title:'Prueba',artist:'Artista',playing:true}),mediaToggle:()=>{},navInset:()=>126,appInfo:()=>{}};
+ icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},usageWeek:()=>'[0,35,0,0,0,0,0]',usageOk:()=>true,requestUsage:()=>{},listen:()=>{setTimeout(()=>{onListen();setInterval(()=>onMic(Math.random()*10),90);setTimeout(()=>onHeard('modo noche',true,'Modo noche activado'),2500)},300)},stopListen:()=>{},badges:()=>'{}',dockPkg:()=>'',mediaFull:()=>JSON.stringify({active:true,title:'Prueba',artist:'Artista',playing:true,pos:42000,dur:180000}),mediaArt:()=>'',mediaCmd:()=>{},focusState:()=>JSON.stringify({on:false,since:0}),focus:()=>'Enfoque activado',ideas:()=>JSON.stringify([{t:'App de canto con rango vocal',at:Date.now()},{t:'Comprar filamento PLA',at:Date.now()-86400000}]),addIdea:()=>{},delIdea:()=>{},ask:()=>{},noche:()=>'ok',dia:()=>'ok',isNight:()=>false,lastCrash:()=>'',clearCrash:()=>{},logJs:()=>{},nocheAuto:()=>'on',nocheAutoState:()=>false,homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},mediaAppSettings:()=>false,mediaVolume:()=>JSON.stringify({cur:7,max:15}),mediaSetVolume:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:true,title:'Prueba',artist:'Artista',playing:true}),mediaToggle:()=>'ok',navInset:()=>126,appInfo:()=>{},waterStatus:()=>JSON.stringify({on:true,target:8,count:3,startH:8,endH:21}),waterAdd:()=>{},waterConfig:()=>'ok',waterRequestPerm:()=>{}};
 const B=window.Jarvis||mock;
 function call(n,...a){try{return B[n](...a)}catch(e){return null}}
 function pt(cx,cy,r,deg){const a=deg*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]}
@@ -358,15 +358,21 @@ function renderNotifs(){let o={};try{o=JSON.parse(call('notifs')||'{}')}catch(e)
    return'<span style="display:block;margin-top:4px">'+a.n+' '+a.app.toUpperCase()+ago+'</span>'}).join('')}
  else{el.style.color='#5FB2C6';el.textContent=o.count<0?'AVISOS CONECTANDO…':o.count===0?'SIN AVISOS PENDIENTES':o.count+(o.count==1?' AVISO PENDIENTE':' AVISOS PENDIENTES')}}
 document.getElementById('notif').addEventListener('click',()=>{if(window.__needNotif)call('requestNotifs')});
-function renderNowPlaying(){let m={};try{m=JSON.parse(call('media')||'{}')}catch(e){}
- const k=document.getElementById('evk'),v=document.getElementById('evv'),p=document.getElementById('evIconPath');
- if(!m.active||!m.title){k.textContent='MÚSICA';v.textContent='--';if(p)p.setAttribute('d','M16 13l12 7-12 7V13z');return}
- k.textContent=(m.artist&&m.artist.trim()?m.artist.trim():'REPRODUCIENDO').toUpperCase();
- v.textContent=m.title;
- if(p)p.setAttribute('d',m.playing?'M14 12h5v16h-5zM21 12h5v16h-5z':'M16 13l12 7-12 7V13z')}
-document.getElementById('evIcon').addEventListener('click',e=>{e.stopPropagation();call('mediaToggle');setTimeout(renderNowPlaying,300)});
+function mediaToggleFx(){const r=call('mediaToggle');const tt=m=>{try{Jarvis.toast(m)}catch(_){}};if(r==='opened')tt('Abriendo tu última app de música…');else if(r==='none')tt('Abre tu música una vez para que Jarvis pueda controlarla')}
+// ---- recordatorio de agua: contador + configuración (vasos al día, entre qué horas) ----
+function wget(){try{return JSON.parse(localStorage.getItem('waterCfgTmp')||'{}')}catch(e){return{}}}
+function wset(o){localStorage.setItem('waterCfgTmp',JSON.stringify(o))}
+function renderWater(){let w={};try{w=JSON.parse(call('waterStatus')||'{}')}catch(e){}
+ const k=document.getElementById('evk'),v=document.getElementById('evv');
+ const target=w.target||8,count=w.count||0;
+ k.textContent=w.on?('AGUA · '+(w.startH!=null?w.startH:8)+'-'+(w.endH!=null?w.endH:21)+'H'):'AGUA HOY · CONFIGURAR';
+ v.textContent=count+' / '+target+' VASOS'}
+document.getElementById('evIcon').addEventListener('click',e=>{e.stopPropagation();call('waterAdd',1);renderWater();try{Jarvis.toast('+1 vaso')}catch(_){}});
+function waterAskFlow(){wset({});call('ask','wtr_target','¿Cuántos vasos de agua quieres tomar al día?','8')}
+document.getElementById('evk').addEventListener('click',e=>{e.stopPropagation();waterAskFlow()});
+document.getElementById('evv').addEventListener('click',e=>{e.stopPropagation();waterAskFlow()});
 setInterval(()=>{if(!document.hidden){renderNotifs();paintBadges()}},15000);
-function refreshAll(){fit();paintBadges();renderNotifs();tickClock();renderInfo();renderAgenda();renderNowPlaying();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
+function refreshAll(){fit();paintBadges();renderNotifs();tickClock();renderInfo();renderAgenda();renderWater();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
 window.refreshAll=refreshAll;
 
 // ---------- dock y barra ----------
@@ -440,11 +446,11 @@ function renderMedia(){let m={};try{m=JSON.parse(call('media')||'{}')}catch(e){}
  c.style.display='none';window.__media=!!(m.active&&m.title)}
 document.getElementById('mchip').addEventListener('click',e=>{e.stopPropagation();openPlayer()});
 document.getElementById('bmid').addEventListener('click',openDrawer);
-setInterval(()=>{if(!document.hidden){renderMedia();renderNowPlaying()}},4000);
+setInterval(()=>{if(!document.hidden){renderMedia();renderWater()}},4000);
 (function(){const v=call('version');if(v)document.getElementById('ver').textContent='JARVIS '+v;
  const e=document.getElementById('ver');e.style.pointerEvents='auto';e.style.padding='24px 20px';e.style.margin='-24px -20px';e.style.zIndex='30';
  const r=document.getElementById('rep');r.style.pointerEvents='auto';r.style.padding='24px 20px';r.style.margin='-24px -20px';r.style.zIndex='30';r.onclick=()=>call('report')})();
-tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();window.__ready=1;renderMedia();renderNowPlaying()},60));setInterval(tickClock,5000);setInterval(refreshAll,60000);
+tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();window.__ready=1;renderMedia();renderWater()},60));setInterval(tickClock,5000);setInterval(refreshAll,60000);
 
 /* holograma: capas con flotación (CSS, en el compositor) + paralaje con giroscopio */
 (function(){
@@ -489,7 +495,7 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
  pl.addEventListener('click',e=>{if(e.target===pl)closeP()});
  document.getElementById('pprev').onclick=()=>{call('mediaCmd','prev');setTimeout(upd,500)};
  document.getElementById('pnext').onclick=()=>{call('mediaCmd','next');setTimeout(upd,500)};
- document.getElementById('ppl').onclick=()=>{call('mediaToggle');setTimeout(upd,350)};
+ document.getElementById('ppl').onclick=()=>{mediaToggleFx();setTimeout(upd,350)};
  document.getElementById('pbar').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();if(window.__pdur>0){call('mediaCmd','seek:'+Math.round((e.clientX-r.left)/r.width*window.__pdur));setTimeout(upd,300)}});
  window.__closePlayer=()=>{if(pl.style.display==='block'){closeP();return true}return false};
 })();
@@ -586,7 +592,7 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
   if(has&&m.playing&&m.dur>0){let p=m.pos;mTickIv=setInterval(()=>{p+=1000;$('mBarF').style.width=Math.min(100,100*p/m.dur)+'%';$('mTcur').textContent=mmss(p)},1000)}
  }
  $('mBar').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();let m={};try{m=JSON.parse(call('mediaFull')||'{}')}catch(_){};if(m.dur>0){call('mediaCmd','seek:'+Math.round((e.clientX-r.left)/r.width*m.dur));setTimeout(renderM,300)}});
- $('mP').onclick=()=>{call('mediaCmd','prev');setTimeout(renderM,500)};$('mN').onclick=()=>{call('mediaCmd','next');setTimeout(renderM,500)};$('mT').onclick=()=>{call('mediaToggle');setTimeout(renderM,400)};
+ $('mP').onclick=()=>{call('mediaCmd','prev');setTimeout(renderM,500)};$('mN').onclick=()=>{call('mediaCmd','next');setTimeout(renderM,500)};$('mT').onclick=()=>{mediaToggleFx();setTimeout(renderM,400)};
  $('mShuf').onclick=$('mRep').onclick=()=>{T('Android no deja controlar esto desde fuera de tu app de música')};
  $('mBat').onclick=e=>{e.stopPropagation();if(!call('mediaAppSettings'))T('Abre tu música una vez primero')};
  function renderVol(){let v={};try{v=JSON.parse(call('mediaVolume')||'{}')}catch(e){}const pc=v.max?v.cur/v.max:0;$('volFill').style.width=(pc*100)+'%';window.__volMax=v.max||15}
@@ -608,6 +614,15 @@ tickClock();renderDock();requestAnimationFrame(()=>setTimeout(()=>{refreshAll();
   $('aV').textContent=(a.m?Math.round(pc*100):0)+'%';$('aV').style.fontSize='52px';$('aV').style.top=(LC-66)+'px';$('aS').textContent='$'+(a.s||0)+' DE $'+a.m}
  $('aHit').onclick=()=>{const a=aget();call('ask','ah_n','Nombre de la meta',a.n||'')};
  window.onAsk=(id,v)=>{if(id.startsWith('idea_')){const i=+id.slice(5);call('delIdea',i);call('addIdea',v);renderI();return}
+  if(id.startsWith('wtr_')){const w=wget();const tt=m=>{try{Jarvis.toast(m)}catch(_){}};
+   if(id==='wtr_target'){w.target=Math.max(1,Math.min(20,parseInt(v)||8));wset(w);call('ask','wtr_start','¿A qué hora empezar a recordarte? (0-23)','8');return}
+   if(id==='wtr_start'){w.start=Math.max(0,Math.min(23,parseInt(v)||8));wset(w);call('ask','wtr_end','¿Hasta qué hora recordarte? (0-23)','21');return}
+   if(id==='wtr_end'){w.end=Math.max(w.start+1,Math.min(24,parseInt(v)||21));wset(w);
+    const r=call('waterConfig',w.target,w.start,w.end);
+    if(r==='perm'){tt('Falta el permiso de alarmas exactas, ábrelo y vuelve a intentar');call('waterRequestPerm')}
+    else tt('Listo: '+w.target+' vasos entre las '+w.start+' y las '+w.end);
+    renderWater();return}
+   return}
   const a=aget();if(id==='ah_n'){a.n=v;localStorage.setItem('ahorro',JSON.stringify(a));call('ask','ah_m','Meta total en dólares',a.m||'')}
   else if(id==='ah_m'){a.m=parseFloat(v.replace(',','.'))||0;localStorage.setItem('ahorro',JSON.stringify(a));call('ask','ah_s','Ahorrado hasta hoy en dólares',a.s||0)}
   else if(id==='ah_s'){a.s=parseFloat(v.replace(',','.'))||0;localStorage.setItem('ahorro',JSON.stringify(a));renderA()}};
