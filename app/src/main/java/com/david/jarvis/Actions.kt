@@ -32,7 +32,23 @@ object Actions {
         try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
     }
 
-    /** Modo noche: brillo 5%, volumen multimedia 0, No molestar (solo alarmas). */
+    private val NIGHT_KICK_PKGS = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.instagram.android")
+
+    /** Android no deja que una app cierre el proceso de otra -lo bloquearon a propósito desde
+     *  Android 5-; lo único real que se puede hacer es: si TikTok o Instagram estaban al frente,
+     *  mandarte a la pantalla de inicio (como si presionaras Inicio), y de paso pedirle al
+     *  sistema que mate su proceso en segundo plano -esto último solo funciona si ya no están al
+     *  frente; si siguen abiertas, Android lo ignora sin avisar-. */
+    private fun kickOutOfSocialApps(c: Context) {
+        try { c.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        try {
+            val am = c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            NIGHT_KICK_PKGS.forEach { am.killBackgroundProcesses(it) }
+        } catch (_: Exception) {}
+    }
+
+    /** Modo noche: brillo 5%, volumen multimedia 0, No molestar (solo alarmas), y te saca de
+     *  TikTok/Instagram si estaban abiertas (ver kickOutOfSocialApps). */
     fun noche(c: Context): Boolean {
         if (missing(c).isNotEmpty()) return false
         val cr = c.contentResolver
@@ -42,6 +58,7 @@ object Actions {
         (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
         prefs(c).edit().putBoolean("night", true).apply()
+        kickOutOfSocialApps(c)
         return true
     }
 
