@@ -380,11 +380,13 @@ class MainActivity : Activity() {
      *  play por el MediaController real de esa sesión. */
     private fun connectAndPlayNamida() {
         try {
-            if (namidaBrowser?.isConnected == true) {
-                val tok = namidaBrowser!!.sessionToken
-                android.support.v4.media.session.MediaControllerCompat(this, tok).transportControls.play()
-                return
-            }
+            // Importante: NUNCA reutilizar una conexión vieja. Si Namida se cerró o Android la
+            // mató de fondo (ej. tras una llamada larga), la conexión anterior queda muerta pero
+            // isConnected puede seguir reportando true -eso causaba el botón sin efecto real y la
+            // sesión fantasma sin álbum/estado-. Por eso siempre se desconecta la anterior (si
+            // existe) y se pide una conexión nueva, cada vez que se toca play.
+            try { namidaBrowser?.disconnect() } catch (_: Exception) {}
+            namidaBrowser = null
             val cn = android.content.ComponentName(NAMIDA_PKG, "com.ryanheise.audioservice.AudioService")
             val cb = object : android.support.v4.media.MediaBrowserCompat.ConnectionCallback() {
                 override fun onConnected() {
@@ -1006,7 +1008,13 @@ class MainActivity : Activity() {
             Regex("^(toca|pulsa|presiona|dale a|haz clic en)\\b").containsMatchIn(t) -> sinManos
             has("configurar cerebro", "configura el cerebro", "clave de gemini", "cambiar clave") -> { runOnUiThread { keyDialog() }; "Pega tu clave de Gemini" }
             has("pausa", "pausar", "deten la musica", "para la musica") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE); "Pausado" }
-            has("reanuda", "continua la musica", "reproduce", "dale play", "play") && !has("pon ", "busca") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PLAY); "Reproduciendo" }
+            // "pon música"/"reproduce música" SIN nombre de canción o artista = retomar Namida
+            // (lo mismo que el botón de play de Panel 2). Antes esto caía en la búsqueda genérica
+            // de la línea de abajo, que al no tener qué buscar le preguntaba a Android qué app usar
+            // y mostraba YouTube/YouTube Music -nunca Namida-, justo lo que David reportó.
+            Regex("^(pon|ponme|reproduce|reproduceme|dale play a|sigue con)\\s+(la\\s+)?musica$").containsMatchIn(t) -> { resumeKnownMusic(); "Retomo tu música" }
+            has("reanuda", "continua la musica", "dale play", "play") && !has("pon ", "busca") -> { resumeKnownMusic(); "Retomo tu música" }
+            has("reproduce") && !has("pon ", "busca") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PLAY); "Reproduciendo" }
             has("siguiente", "salta", "pasa la cancion", "next") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_NEXT); "Siguiente" }
             has("anterior", "atras la cancion", "cancion anterior") -> { media(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS); "Anterior" }
             has("pon musica de", "pon la cancion", "pon ", "reproduce ") && has("musica", "cancion", "de ") && !has("alarma", "volumen", "brillo") -> {

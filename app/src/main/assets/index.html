@@ -413,7 +413,11 @@ function renderDock(){dock.innerHTML='';const D=loadDock();dock.classList.toggle
   dock.appendChild(d)})}
 const wave=document.getElementById('wave');for(let i=0;i<20;i++){const e=document.createElement('i');e.style.animationDelay=(-i*0.13).toFixed(2)+'s';const u=document.createElement('u');u.style.opacity=.35;e.appendChild(u);wave.appendChild(e)}
 (function(){const v=document.getElementById('voice'),W=document.getElementById('wave'),is=[...W.children],us=[...W.querySelectorAll('u')],hist=new Array(us.length).fill(0);let on=false,hideT=null;
- let thinkT=null;const tx=document.createElement('div');tx.id='vtxt';tx.style.cssText='position:absolute;left:300px;right:30px;top:0;bottom:0;display:none;align-items:center;font-size:30px;letter-spacing:.06em;color:#FFD27A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(3,10,14,.88)';v.appendChild(tx);
+ let thinkT=null;const tx=document.createElement('div');tx.id='vtxt';tx.style.cssText='position:absolute;right:30px;top:0;bottom:0;display:none;align-items:center;font-size:30px;letter-spacing:.06em;color:#FFD27A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(3,10,14,.88)';v.appendChild(tx);
+ // "left" se calcula desde el ancho real de la palabra JARVIS (n), en vez de un número fijo:
+ // un valor fijo (300px) quedaba corto y el aviso de "ESCUCHANDO"/"PROCESANDO" tapaba parte
+ // de la letra -ese era justo el glitch que David reportó-.
+ const n0=document.querySelector('#voice .n');tx.style.left=(n0.offsetLeft+n0.offsetWidth+40)+'px';
  function reset(){on=false;window.__vOn=false;window.renderMedia&&renderMedia();us.forEach(u=>{u.style.height='6px';u.style.opacity='.35';u.style.background='#5CC8E0'});is.forEach(e=>e.style.animation='');hist.fill(0)}
  function show(t,c){clearInterval(thinkT);clearTimeout(hideT);window.__txOn=true;document.getElementById('mchip').style.display='none';tx.style.display='flex';tx.style.color=c||'#FFD27A';tx.textContent=t}
  function hide(ms){clearTimeout(hideT);hideT=setTimeout(()=>{tx.style.display='none';window.__txOn=false;window.renderMedia&&renderMedia()},ms)}
