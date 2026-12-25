@@ -1391,7 +1391,6 @@ class MainActivity : Activity() {
             o.put("perm", perm)
             o.put("count", if (perm) NotifService.count() else -1)
             if (perm) {
-                // solo cuántos avisos hay por app, nunca su contenido
                 val arr = JSONArray()
                 val lastTimes = NotifService.lastTimeByPkg()
                 NotifService.byPkg().entries.sortedByDescending { it.value }.take(4).forEach { (pkg, n) ->
@@ -1401,6 +1400,10 @@ class MainActivity : Activity() {
                     arr.put(it2)
                 }
                 o.put("byApp", arr)
+                // qué dicen los avisos más recientes (David lo pidió explícitamente, dic/2026)
+                val recent = JSONArray()
+                NotifService.recent(6).forEach { recent.put(it) }
+                o.put("recent", recent)
             }
             return o.toString()
         }
@@ -1687,13 +1690,30 @@ class MainActivity : Activity() {
             }
         }
 
+        /** Manda un play/pause de botón de medios directo a [pkg], sin abrirla. Solo funciona si
+         *  esa app declaró su propio receptor para MEDIA_BUTTON (ej. Namida, por su librería
+         *  audio_service) -no todas lo hacen-; si no existe tal receptor, no manda nada y avisa. */
+        private fun sendMediaButtonTo(pkg: String): Boolean {
+            return try {
+                val probe = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+                if (packageManager.queryBroadcastReceivers(probe, 0).isEmpty()) return false
+                val kc = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+                    .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, kc)))
+                sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+                    .putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, kc)))
+                true
+            } catch (_: Exception) { false }
+        }
+
         // "Play siempre listo": si ya hay una app de música con sesión activa, la controla
         // directo (pausa/reanuda). Si NO hay ninguna (el teléfono recién se reinició, o la app
-        // de música cerró su sesión), Android no le permite a un launcher reanudar algo que no
-        // existe -ninguna app de terceros puede hacerlo-, así que en vez de un botón muerto,
-        // Jarvis abre la última app de música que sonó para que arranque desde ahí (muchas
-        // retoman solas la última canción al abrir). Devuelve el resultado para que la pantalla
-        // avise qué pasó, en vez de quedarse callada.
+        // de música cerró su sesión), primero intenta el botón de medios directo -funciona sin
+        // abrir la app, pero solo en apps que tengan su propio receptor para esto, como Namida-.
+        // Si esa app no lo tiene, Android no deja que ningún launcher reanude algo que no
+        // existe, así que como último recurso abre la última app que sonó para que arranque
+        // desde ahí. Devuelve el resultado para que la pantalla avise qué pasó, en vez de
+        // quedarse callada.
         @JavascriptInterface
         fun mediaToggle(): String {
             val c = activeMedia()
@@ -1704,6 +1724,7 @@ class MainActivity : Activity() {
             }
             val pkg = bp().getString("lastMediaPkg", null)
             if (pkg != null) {
+                if (sendMediaButtonTo(pkg)) return "ok"
                 val i = packageManager.getLaunchIntentForPackage(pkg)
                 if (i != null) {
                     try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return "opened" } catch (_: Exception) {}

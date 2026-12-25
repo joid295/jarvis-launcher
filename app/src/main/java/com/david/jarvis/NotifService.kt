@@ -4,8 +4,10 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
 /**
- * Cuenta avisos pendientes. Para «responde a…» mira además el NOMBRE del chat en los avisos de WhatsApp,
- * solo en ese momento. No lee el texto de los mensajes ni guarda nada.
+ * Cuenta avisos pendientes y, desde dic/2026, también expone su contenido (recent()) en la
+ * pantalla de inicio -David pidió explícitamente ver qué dicen los avisos, sabiendo que eso
+ * sale a la vista en el panel principal-. Para «responde a…» mira además el NOMBRE del chat en
+ * los avisos de WhatsApp. Nada de esto se guarda en disco: se lee al vuelo y se muestra.
  */
 class NotifService : NotificationListenerService() {
     companion object {
@@ -17,6 +19,25 @@ class NotifService : NotificationListenerService() {
                     !n.isOngoing && n.packageName != s.packageName && (n.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0
                 }.groupingBy { it.packageName }.eachCount()
             } catch (e: Exception) { emptyMap() }
+        }
+
+        /** Los avisos más recientes con su contenido (título + texto), más recientes primero.
+         *  David pidió explícitamente ver qué dicen, no solo cuántos son; antes esto se
+         *  quedaba solo en la cuenta y la hora. */
+        fun recent(limit: Int = 6): List<org.json.JSONObject> {
+            val s = inst ?: return emptyList()
+            return try {
+                s.activeNotifications.filter { n: StatusBarNotification ->
+                    !n.isOngoing && n.packageName != s.packageName && (n.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0
+                }.sortedByDescending { it.postTime }.take(limit).map { n ->
+                    val ex = n.notification.extras
+                    val title = ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
+                    val text = (ex.getCharSequence(android.app.Notification.EXTRA_TEXT)
+                        ?: ex.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT))?.toString().orEmpty()
+                    val label = try { s.packageManager.getApplicationLabel(s.packageManager.getApplicationInfo(n.packageName, 0)).toString() } catch (_: Exception) { n.packageName }
+                    org.json.JSONObject().put("app", label).put("title", title).put("text", text).put("ms", n.postTime)
+                }
+            } catch (e: Exception) { emptyList() }
         }
 
         /** Hace cuánto llegó el aviso más reciente de cada app (solo la hora, nunca el contenido). */

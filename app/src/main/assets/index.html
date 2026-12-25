@@ -241,7 +241,7 @@ addEventListener('resize',fit);fit();
 const GB=1024*1024*1024;
 const mock={info:()=>JSON.stringify({storageTotal:512*GB*0.93,storageFree:422*GB,ramTotal:7.6*GB,net:'wifi',battery:60}),
  nextEvent:()=>JSON.stringify({perm:true,today:1,event:{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false},events:[{title:'Copia de seguridad del contenedor (USB)',begin:Date.now()+20*3600e3,allDay:false},{title:'Entrega maqueta Morfología Dental',begin:Date.now()+2*86400e3,allDay:false},{title:'Christmas Eve',begin:Date.now()+3*86400e3,allDay:true}]}),
- notifs:()=>JSON.stringify({perm:true,count:3,byApp:[{app:'WhatsApp',n:2,lastMs:Date.now()-4*60000},{app:'Gmail',n:1,lastMs:Date.now()-22*60000}]}),
+ notifs:()=>JSON.stringify({perm:true,count:3,byApp:[{app:'WhatsApp',n:2,lastMs:Date.now()-4*60000},{app:'Gmail',n:1,lastMs:Date.now()-22*60000}],recent:[{app:'WhatsApp',title:'Luciana Guerra',text:'oye nos vemos mañana a las 5 para lo de biomateriales?',ms:Date.now()-4*60000},{app:'WhatsApp',title:'Mamá',text:'llegaste bien a Quevedo?',ms:Date.now()-9*60000},{app:'Gmail',title:'UNIANDES Virtual',text:'Nueva calificación publicada en Morfofunción II',ms:Date.now()-22*60000}]}),
  apps:()=>JSON.stringify(['Calculadora','Calendario','Cámara','Chrome','Claude','Contactos','Galería','Mensajes','Reloj','Teléfono','TikTok','WhatsApp','YouTube Music'].map(n=>({name:n,pkg:'x.'+n}))),
  icon:()=>'',launch:()=>true,launchDock:()=>true,assistant:()=>{},macro:()=>{},usageWeek:()=>'[0,35,0,0,0,0,0]',usageOk:()=>true,requestUsage:()=>{},listen:()=>{setTimeout(()=>{onListen();setInterval(()=>onMic(Math.random()*10),90);setTimeout(()=>onHeard('modo noche',true,'Modo noche activado'),2500)},300)},stopListen:()=>{},badges:()=>'{}',dockPkg:()=>'',mediaFull:()=>JSON.stringify({active:true,title:'Prueba',artist:'Artista',playing:true,pos:42000,dur:180000}),mediaArt:()=>'',mediaCmd:()=>{},focusState:()=>JSON.stringify({on:false,since:0}),focus:()=>'Enfoque activado',ideas:()=>JSON.stringify([{t:'App de canto con rango vocal',at:Date.now()},{t:'Comprar filamento PLA',at:Date.now()-86400000}]),addIdea:()=>{},delIdea:()=>{},ask:()=>{},noche:()=>'ok',dia:()=>'ok',isNight:()=>false,lastCrash:()=>'',clearCrash:()=>{},logJs:()=>{},nocheAuto:()=>'on',nocheAutoState:()=>false,homeSettings:()=>{},requestCalendar:()=>{},toast:()=>{},mediaAppSettings:()=>false,mediaVolume:()=>JSON.stringify({cur:7,max:15}),mediaSetVolume:()=>{},updateState:()=>'none',installUpdate:()=>{},checkUpdate:()=>{},version:()=>'dev',torch:()=>false,settings:()=>{},media:()=>JSON.stringify({active:true,title:'Prueba',artist:'Artista',playing:true}),mediaToggle:()=>'ok',navInset:()=>126,appInfo:()=>{},waterStatus:()=>JSON.stringify({on:true,target:8,count:3,startH:8,endH:21}),waterAdd:()=>{},waterConfig:()=>'ok',waterRequestPerm:()=>{}};
 const B=window.Jarvis||mock;
@@ -353,7 +353,12 @@ function renderAgenda(){let o;try{o=JSON.parse(call('nextEvent')||'{}')}catch(e)
 function renderNotifs(){let o={};try{o=JSON.parse(call('notifs')||'{}')}catch(e){}const el=document.getElementById('notif');
  if(!o.perm){el.textContent='TOCA AQUÍ · ACTIVAR AVISOS';el.style.color='#C9A55A';window.__needNotif=true;return}
  window.__needNotif=false;
- if(o.count>0&&Array.isArray(o.byApp)&&o.byApp.length){el.style.color='#FFC04D';
+ if(o.count>0&&Array.isArray(o.recent)&&o.recent.length){el.style.color='#FFC04D';
+  const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  el.innerHTML=o.recent.slice(0,4).map(n=>{let ago='';if(n.ms){const m=Math.round((Date.now()-n.ms)/60000);ago=m<1?'AHORA':m<60?('HACE '+m+'MIN'):('HACE '+Math.round(m/60)+'H')}
+   let body=(n.title?n.title+': ':'')+(n.text||'');if(body.length>46)body=body.slice(0,45)+'…';
+   return'<span style="display:block;margin-top:4px;font-size:21px;letter-spacing:.02em">'+esc(n.app.toUpperCase())+(body?': '+esc(body):'')+' · '+ago+'</span>'}).join('')}
+ else if(o.count>0&&Array.isArray(o.byApp)&&o.byApp.length){el.style.color='#FFC04D';
   el.innerHTML=o.byApp.map(a=>{let ago='';if(a.lastMs){const m=Math.round((Date.now()-a.lastMs)/60000);ago=m<1?' · AHORA':m<60?(' · HACE '+m+'MIN'):(' · HACE '+Math.round(m/60)+'H')}
    return'<span style="display:block;margin-top:4px">'+a.n+' '+a.app.toUpperCase()+ago+'</span>'}).join('')}
  else{el.style.color='#5FB2C6';el.textContent=o.count<0?'AVISOS CONECTANDO…':o.count===0?'SIN AVISOS PENDIENTES':o.count+(o.count==1?' AVISO PENDIENTE':' AVISOS PENDIENTES')}}
@@ -369,8 +374,9 @@ function renderWater(){let w={};try{w=JSON.parse(call('waterStatus')||'{}')}catc
  v.textContent=count+' / '+target+' VASOS'}
 document.getElementById('evIcon').addEventListener('click',e=>{e.stopPropagation();call('waterAdd',1);renderWater();try{Jarvis.toast('+1 vaso')}catch(_){}});
 function waterAskFlow(){wset({});call('ask','wtr_target','¿Cuántos vasos de agua quieres tomar al día?','8')}
-document.getElementById('evk').addEventListener('click',e=>{e.stopPropagation();waterAskFlow()});
-document.getElementById('evv').addEventListener('click',e=>{e.stopPropagation();waterAskFlow()});
+(function(){const k=document.getElementById('evk'),v=document.getElementById('evv');let tm=null;
+ [k,v].forEach(el=>el.addEventListener('pointerdown',e=>{e.stopPropagation();tm=setTimeout(()=>{if(navigator.vibrate)navigator.vibrate(40);waterAskFlow()},700)}));
+ ['pointerup','pointercancel','pointerleave'].forEach(t=>{k.addEventListener(t,()=>clearTimeout(tm));v.addEventListener(t,()=>clearTimeout(tm))})})();
 setInterval(()=>{if(!document.hidden){renderNotifs();paintBadges()}},15000);
 function refreshAll(){fit();paintBadges();renderNotifs();tickClock();renderInfo();renderAgenda();renderWater();if(!weather||Date.now()-weather.at>20*60e3)fetchWeather()}
 window.refreshAll=refreshAll;
