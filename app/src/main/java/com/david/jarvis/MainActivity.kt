@@ -393,7 +393,19 @@ class MainActivity : Activity() {
                 override fun onConnected() {
                     val b = namidaBrowser ?: return
                     try {
-                        android.support.v4.media.session.MediaControllerCompat(this@MainActivity, b.sessionToken).transportControls.play()
+                        val mc = android.support.v4.media.session.MediaControllerCompat(this@MainActivity, b.sessionToken)
+                        mc.transportControls.play()
+                        // Namida en frío a veces ya expone su sesión -con los datos de la última
+                        // canción- antes de que su motor de audio esté listo para aceptar play();
+                        // el primer intento puede quedar en pausa y en silencio, sin dar error.
+                        // Por eso se revisa una vez, 900ms después, y si de verdad no quedó
+                        // sonando se reintenta -solo una vez, para no encubrir un fallo real-.
+                        web.postDelayed({
+                            try {
+                                if (mc.playbackState?.state != android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING)
+                                    mc.transportControls.play()
+                            } catch (_: Exception) {}
+                        }, 900)
                     } catch (_: Exception) {}
                 }
                 override fun onConnectionSuspended() { namidaBrowser = null }
