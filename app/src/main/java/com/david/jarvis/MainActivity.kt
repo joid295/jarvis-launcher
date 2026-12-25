@@ -367,18 +367,55 @@ class MainActivity : Activity() {
         } catch (_: Exception) { false }
     }
 
-    /** Intenta retomar Namida: primero con el botón de medios directo -sin abrirla-, y si
-     *  por lo que sea no responde, como último recurso la abre. Apunta siempre a Namida
-     *  (NAMIDA_PKG), nunca a "lo último que sonó" -eso podía ser TikTok o YouTube-.
-     *  Usado por el botón de play de Panel 2 y por la cadena "gym". */
+    private var namidaBrowser: android.support.v4.media.MediaBrowserCompat? = null
+
+    /** Namida solo declara en su manifest un MediaBrowserService (para que otras apps listen su
+     *  música), no un servicio que el botón de medios pueda arrancar en frío -confirmado leyendo
+     *  el manifest real de Namida y el código de audio_service: su MediaButtonReceiver reenvía a
+     *  una sesión YA viva, o si no hay ninguna, busca un <service> con intent-filter de
+     *  MEDIA_BUTTON para arrancarlo, y Namida no declara ese segundo-. Por eso sendMediaButtonTo
+     *  "funcionaba" (el receptor existe) pero no sonaba nada cuando Namida estaba fría.
+     *  Este sí es el mecanismo correcto: conectarse como MediaBrowser a su servicio -eso arranca
+     *  el proceso de Namida en segundo plano, sin abrir su pantalla- y, una vez conectado, mandar
+     *  play por el MediaController real de esa sesión. */
+    private fun connectAndPlayNamida() {
+        try {
+            if (namidaBrowser?.isConnected == true) {
+                val tok = namidaBrowser!!.sessionToken
+                android.support.v4.media.session.MediaControllerCompat(this, tok).transportControls.play()
+                return
+            }
+            val cn = android.content.ComponentName(NAMIDA_PKG, "com.ryanheise.audioservice.AudioService")
+            val cb = object : android.support.v4.media.MediaBrowserCompat.ConnectionCallback() {
+                override fun onConnected() {
+                    val b = namidaBrowser ?: return
+                    try {
+                        android.support.v4.media.session.MediaControllerCompat(this@MainActivity, b.sessionToken).transportControls.play()
+                    } catch (_: Exception) {}
+                }
+                override fun onConnectionSuspended() { namidaBrowser = null }
+                override fun onConnectionFailed() {
+                    namidaBrowser = null
+                    // Último recurso real: si ni conectarse al servicio funcionó, abrir Namida.
+                    val i = packageManager.getLaunchIntentForPackage(NAMIDA_PKG)
+                    if (i != null) try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                }
+            }
+            val br = android.support.v4.media.MediaBrowserCompat(this, cn, cb, null)
+            namidaBrowser = br
+            br.connect()
+        } catch (_: Exception) {}
+    }
+
+    /** Intenta retomar Namida, sin abrirla: manda el botón de medios por si ya hay una sesión
+     *  dormida (barato, no hace daño) y, de todas formas, se conecta a su MediaBrowserService
+     *  -el mecanismo que sí funciona con Namida fría, ver connectAndPlayNamida()-. Apunta
+     *  siempre a Namida (NAMIDA_PKG), nunca a "lo último que sonó" -eso podía ser TikTok o
+     *  YouTube-. Usado por el botón de play de Panel 2 y por la cadena "gym". */
     private fun resumeKnownMusic(): String {
-        val pkg = NAMIDA_PKG
-        if (sendMediaButtonTo(pkg)) return "ok"
-        val i = packageManager.getLaunchIntentForPackage(pkg)
-        if (i != null) {
-            try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return "opened" } catch (_: Exception) {}
-        }
-        return "none"
+        sendMediaButtonTo(NAMIDA_PKG)
+        connectAndPlayNamida()
+        return "ok"
     }
 
     // ---- recordatorios por voz ----

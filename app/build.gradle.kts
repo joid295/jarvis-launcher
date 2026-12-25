@@ -25,3 +25,9 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
+
+dependencies {
+    // Para conectar directo al MediaBrowserService de Namida y mandarle play aunque esté fría
+    // (sin sesión de medios viva) -ver connectAndPlayNamida() en MainActivity-.
+    implementation("androidx.media:media:1.7.0")
+}
